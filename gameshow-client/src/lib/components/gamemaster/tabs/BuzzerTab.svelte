@@ -3,7 +3,7 @@
 	import BuzzerOverview from '../buzzer/BuzzerOverview.svelte';
 </script>
 
-<div>
+<div class="mx-auto max-w-3xl">
 	<BuzzerControls />
 	<BuzzerOverview />
 </div>

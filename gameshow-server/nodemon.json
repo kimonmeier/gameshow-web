@@ -1,7 +1,7 @@
 {
-    "restartable": "rs",
-    "ignore": [".git", "node_modules/", "dist/", "coverage/"],
-    "watch": ["src/"],
-    "exec": "ts-node ./src/index.ts",
-    "ext": "ts, js"
-  }
+	"restartable": "rs",
+	"ignore": [".git", "node_modules/", "dist/", "coverage/"],
+	"watch": ["src/", "../gameshow-lib/src/"],
+	"exec": "ts-node -r tsconfig-paths/register ./src/index.ts",
+	"ext": "ts, js"
+}

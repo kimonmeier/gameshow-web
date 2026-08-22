@@ -1,28 +1,18 @@
 <script lang="ts">
+	import Icon from '@iconify/svelte';
+
 	export let message: string | undefined;
+	/** Shown above the message as a bold lead-in. */
+	export let title = 'Es ist ein Fehler aufgetreten';
 </script>
 
 {#if message}
-	<div
-		class="flex p-4 mb-4 text-sm text-red-800 border border-red-300 rounded-lg bg-red-50 dark:bg-gray-800 dark:text-red-400 dark:border-red-800"
-		role="alert"
-	>
-		<svg
-			aria-hidden="true"
-			class="flex-shrink-0 inline w-5 h-5 mr-3"
-			fill="currentColor"
-			viewBox="0 0 20 20"
-			xmlns="http://www.w3.org/2000/svg"
-			><path
-				fill-rule="evenodd"
-				d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"
-				clip-rule="evenodd"
-			/></svg
-		>
-		<span class="sr-only">Fehler</span>
-		<div>
-			<span class="font-medium">Es ist ein Fehler aufgetreten!</span>
-			{message}
+	<div role="alert" class="alert alert-error animate-rise-in shadow-lg">
+		<Icon icon="mdi:alert-circle-outline" width="22" />
+		<div class="min-w-0">
+			<h3 class="font-semibold">{title}</h3>
+			<p class="text-sm opacity-85">{message}</p>
 		</div>
+		<slot name="action" />
 	</div>
 {/if}

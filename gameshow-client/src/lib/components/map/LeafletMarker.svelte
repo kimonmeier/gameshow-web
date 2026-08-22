@@ -1,14 +1,13 @@
 <script lang="ts">
-	import { getLeafletContext } from '$lib/stores/kartenkunde/LeafletStore';
-	import type { DivIcon, Icon, LatLngExpression } from 'leaflet';
-	import L from 'leaflet';
+	import { getLeafletContext } from './LeafletStore';
+	import { marker, type DivIcon, type Icon, type LatLngExpression } from 'leaflet';
 
 	export let location: LatLngExpression;
 	export let icon: Icon | DivIcon | undefined;
 
 	let map = getLeafletContext();
 
-	L.marker(
+	marker(
 		location,
 		icon == undefined
 			? undefined

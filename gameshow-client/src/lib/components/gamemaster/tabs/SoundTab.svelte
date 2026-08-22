@@ -1,9 +1,7 @@
 <script lang="ts">
-	import SoundSteuerung from "../sound/SoundSteuerung.svelte";
-
+	import SoundSteuerung from '../sound/SoundSteuerung.svelte';
 </script>
 
-
-<div>
-    <SoundSteuerung />
+<div class="mx-auto max-w-3xl">
+	<SoundSteuerung />
 </div>

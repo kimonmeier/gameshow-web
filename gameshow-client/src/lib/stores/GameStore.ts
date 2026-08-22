@@ -1,88 +1,119 @@
-import { ScreenTypes } from "gameshow-lib/enums/ScreenTypes";
-import { get, writable, type Readable, type Updater  } from "svelte/store";
-import type { ComponentType } from "svelte";
-import { Games } from "gameshow-lib/enums/Games";
-import MemoryGame from "$lib/components/games/MemoryGame.svelte";
-import type { GameScreenInfo } from "$lib/models/Game";
-import type { GameStartedEvent } from "gameshow-lib/message/ServerMessage";
-import { nextGameSound } from "./AudioStore";
+import { get, writable, type Readable, type Updater } from 'svelte/store';
+import type { ComponentType } from 'svelte';
+import type { GameScreenInfo } from '$lib/models/Game';
+import { nextGameSound } from './AudioStore';
+import { ShowScreen } from 'gameshow-lib/enum/ShowScreen';
+import type { GameId } from 'gameshow-lib/OpaqueTypes';
+import { requireGameModule } from '$games/registry';
 
+/** How long the "next game" title card stays up before the game appears. */
+const NEXT_GAME_CARD_MS = 10_000;
+/** How long the post-game scoreboard stays up before returning to pause. */
+const SCOREBOARD_MS = 25_000;
 
 export interface GameStateStore extends Readable<GameScreenInfo> {
-    stopGame: () => void
-    stopGameWithWinner: (playerId: string) => void
-    endShowWithWinner: (playerId: string) => void,
-    startGame: (startedEvent: GameStartedEvent) => void,
+	stopGame: () => void;
+	stopGameWithWinner: (playerId: string) => void;
+	endShowWithWinner: (playerId: string) => void;
+	startGame: (game: GameId) => void;
+	/** Skip the title card - used when joining a game already in progress. */
+	showGameImmediately: (game: GameId) => void;
+	/** Jump to the scoreboard without ending a game. Expert override. */
+	showScoreboard: () => void;
 }
 
 export interface MockedGameStateStore extends GameStateStore {
-    set: (this: void, info: GameScreenInfo) => void,
-    update: (this: void, info: Updater<GameScreenInfo>) => void,
-}
-
-function getTypeByGame(game: Games): ComponentType {
-    switch (game) {
-        case Games.Memory:
-            return MemoryGame;
-        default:
-            throw new Error("Unexpected Behaviour");
-    }
+	set: (this: void, info: GameScreenInfo) => void;
+	update: (this: void, info: Updater<GameScreenInfo>) => void;
 }
 
 function createGameStateStore(): MockedGameStateStore {
-    const { set, update, subscribe } = writable<GameScreenInfo>({ type: ScreenTypes.PAUSE });
+	const { set, update, subscribe } = writable<GameScreenInfo>({ type: ShowScreen.PAUSE });
 
-    let currentGameNumber = 0;
+	let currentGameNumber = 0;
 
-    return {
-        set,
-        subscribe,
-        update,
-        stopGame: () => {
-            set({
-                type: ScreenTypes.PAUSE
-            })
-        },
-        stopGameWithWinner: (playerId) => {
-            gameWinner.set(playerId);
+	return {
+		set,
+		subscribe,
+		update,
+		stopGame: () => {
+			set({
+				type: ShowScreen.PAUSE
+			});
+			gameshowControlType.set(undefined);
+		},
+		stopGameWithWinner: (playerId) => {
+			gameWinner.set(playerId);
 
-            set({
-                type: ScreenTypes.SHOW_POINTS,
-                playerId: playerId
-            })
+			set({
+				type: ShowScreen.SHOW_POINTS,
+				playerId: playerId
+			});
 
-            setTimeout(() => set({
-                type: ScreenTypes.PAUSE
-            }), 25_000)
-        },
-        startGame: (startedEvent: GameStartedEvent) => {
-            currentGameNumber += 1;
-            set({
-                type: ScreenTypes.NEXT_GAME,
-                gameName: startedEvent.info.name,
-                gameNumber: currentGameNumber,
-            })
+			gameshowControlType.set(undefined);
 
-            get(nextGameSound).play()
+			setTimeout(
+				() =>
+					set({
+						type: ShowScreen.PAUSE
+					}),
+				SCOREBOARD_MS
+			);
+		},
+		startGame: (game: GameId) => {
+			// Everything about the game - its name, screen, control strip and
+			// scoring display - comes from its module manifest.
+			const module = requireGameModule(game);
 
-            setTimeout(() => set({
-                type: ScreenTypes.INGAME,
-                component: getTypeByGame(startedEvent.startData.game),
-                gameInfo: startedEvent.info,
-            }), 10_000);
-        },
-        endShowWithWinner: (playerId) => {
-            set({
-                type: ScreenTypes.WINNER_SCREEN,
-                playerId
-            })
-        }
-    }
+			currentGameNumber += 1;
+			set({
+				type: ShowScreen.NEXT_GAME,
+				gameName: module.displayName,
+				gameNumber: currentGameNumber
+			});
+
+			get(nextGameSound).play();
+
+			setTimeout(() => {
+				set({
+					type: ShowScreen.INGAME,
+					game: module.id,
+					component: module.screen,
+					pointLayout: module.pointLayout,
+					maxPoints: module.maxPoints ?? 0
+				});
+				gameshowControlType.set(module.control);
+			}, NEXT_GAME_CARD_MS);
+		},
+		showGameImmediately: (game: GameId) => {
+			const module = requireGameModule(game);
+
+			set({
+				type: ShowScreen.INGAME,
+				game: module.id,
+				component: module.screen,
+				pointLayout: module.pointLayout,
+				maxPoints: module.maxPoints ?? 0
+			});
+			gameshowControlType.set(module.control);
+		},
+		showScoreboard: () => {
+			set({ type: ShowScreen.SHOW_POINTS, playerId: get(gameWinner) ?? '' });
+			gameshowControlType.set(undefined);
+		},
+		endShowWithWinner: (playerId) => {
+			set({
+				type: ShowScreen.WINNER_SCREEN,
+				playerId
+			});
+		}
+	};
 }
 
 export const currentGameState: GameStateStore = createGameStateStore();
 export const gameshowStarted = writable<boolean>(false);
-export const gameMasterStreamerName = writable<string>("LH_Lucky");
+export const gameMasterStreamerName = writable<string>('LH_Lucky');
 export const gamemasterCamLink = writable<string | null>(null);
-export const maxPointsToWin = writable<number>();
-export const gameWinner = writable<string | null>();
+export const maxPointsToWin = writable<number>(0);
+export const gameWinner = writable<string | null>(null);
+export const gameshowControlType = writable<ComponentType | undefined>();

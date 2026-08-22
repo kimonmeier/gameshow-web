@@ -8,27 +8,29 @@
 	import GameScreenContainer from '$lib/components/screen/GameScreenContainer.svelte';
 
 	onMount(() => {
-		if (!App.getInstance().isConnected) {
+		if (!App.getInstance().isConnected || !$isLoggedIn) {
 			goto('/');
-			return;
-		}
-
-		if (!$isLoggedIn) {
-			goto('/');
-			return;
 		}
 	});
 </script>
 
-<div
-	class="grid grid-cols-5 grid-rows-6 bg-gradient-to-tr from-purple-950 via-purple-900 to-pink-900 h-full w-full"
->
-	<div class="col-span-5 row-span-4 m-auto">
+<div class="stage font-display flex h-screen flex-col gap-2 overflow-hidden p-2 sm:gap-3 sm:p-3">
+	<!-- The game gets every pixel the player strip does not need. min-h-0 lets
+	     it actually shrink instead of pushing the strip off-screen. -->
+	<main class="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
 		<GameScreenContainer />
-	</div>
-	<PlayerCard player={$currentPlayer} isRightSide={false} />
-	<div class="row-span-2">
-		<slot name="playerControls" />
-	</div>
-	<PlayerCard player={$enemyPlayer} isRightSide={true} />
+	</main>
+
+	<!-- Player strip is capped so a short viewport still leaves room to play. -->
+	<footer
+		class="grid max-h-[34vh] shrink-0 grid-cols-[1fr_auto_1fr] items-end gap-2 sm:gap-3"
+	>
+		<PlayerCard player={$currentPlayer} isRightSide={false} />
+
+		<div class="flex min-w-0 items-center justify-center px-1 sm:min-w-48">
+			<slot />
+		</div>
+
+		<PlayerCard player={$enemyPlayer} isRightSide={true} />
+	</footer>
 </div>

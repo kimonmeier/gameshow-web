@@ -7,27 +7,32 @@
 
 <script lang="ts">
 	type T = $$Generic;
+
 	export let id = '';
 	export let options: Option<T>[] = [];
 	export let value: T | null = null;
 	export let disabled = false;
+	export let size: 'xs' | 'sm' | 'md' = 'sm';
+	export let placeholder: string | undefined = undefined;
 
-	$: cursorForm = disabled ? '' : 'cursor-pointer';
+	let className = '';
+	export { className as class };
+
+	const sizes = { xs: 'select-xs', sm: 'select-sm', md: '' } as const;
 </script>
 
-<div class="w-full">
-	<select
-		bind:value
-		class="bg-slate-600 focus:bg-slate-500 focus:border-b-blue-700 text-white min-h-7.5 w-full opacity-100 {cursorForm} border border-gray-500 border-1 rounded-none px-2 text-sm font-medium leading-tight md:ml-0 md:rounded-sm"
-		{disabled}
-		{id}
-		on:change
-		on:blur
-	>
-		{#if options?.length > 0}
-			{#each options as option}
-				<option value={option.value}>{option.label}</option>
-			{/each}
-		{/if}
-	</select>
-</div>
+<select
+	bind:value
+	{id}
+	{disabled}
+	class="select select-bordered {sizes[size]} w-full bg-base-100/70 font-medium focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30 {className}"
+	on:change
+	on:blur
+>
+	{#if placeholder}
+		<option disabled selected value={null}>{placeholder}</option>
+	{/if}
+	{#each options as option}
+		<option value={option.value}>{option.label}</option>
+	{/each}
+</select>

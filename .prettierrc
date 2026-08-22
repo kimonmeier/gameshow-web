@@ -1,0 +1,10 @@
+{
+	"useTabs": true,
+	"singleQuote": true,
+	"semi": true,
+	"trailingComma": "all",
+	"printWidth": 100,
+	"svelteBracketNewLine": true,
+	"pluginSearchDirs": ["./gameshow-client", "./gameshow-server"],
+	"overrides": [{ "files": "*.svelte", "options": { "parser": "svelte" } }]
+}

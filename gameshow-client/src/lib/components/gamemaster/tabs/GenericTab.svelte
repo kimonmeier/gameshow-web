@@ -1,52 +1,41 @@
 <script lang="ts">
 	import Select from '$components/formular/Select.svelte';
-	import { getOptionsByEnum } from '$components/formular/Select.utils';
 	import GroupBox from '$components/groupBox/GroupBox.svelte';
 	import { gameshowStarted } from '$stores/GameStore';
 	import { gamePoints, player } from '$stores/gamemaster/PlayerStore';
-	import { ClientEvents } from 'gameshow-lib/enums/ClientEvents';
-	import { Games } from 'gameshow-lib/enums/Games';
-	import { ScreenTypes } from 'gameshow-lib/enums/ScreenTypes.js';
-	import { GenericGameMasterActions } from 'gameshow-lib/message/generell/ClientMessageDetail';
 	import App from '$services/GameManager';
 	import GameshowButton from '$lib/components/button/GameshowButton.svelte';
 	import FormField from '$lib/components/formular/FormField.svelte';
 	import GenericTabSteuerung from '../generic/GenericTabSteuerung.svelte';
+	import type { GameId, PlayerId } from 'gameshow-lib/OpaqueTypes';
+	import { gameModules } from '$games/registry';
+	import Icon from '@iconify/svelte';
 
-	let selectedGame: Games = Games.Generic;
-	let pointsToWin: number;
+	let selectedGame: GameId = gameModules[0]?.id;
+	let pointsToWin = 5;
 	let streamerName: string;
 	let broadcasterUrl: string;
 
-	function addPlayerShowPoints(playerId: string) {
-		updatePoints(playerId, true, +1);
-	}
+	function adjustPoints(playerId: PlayerId, isShowPoints: boolean, delta: number) {
+		const entry = $gamePoints.find((x) => x.playerId == playerId);
 
-	function removePlayerShowPoints(playerId: string) {
-		updatePoints(playerId, true, -1);
-	}
+		if (!entry) {
+			return;
+		}
 
-	function addPlayerGamePoints(playerId: string) {
-		updatePoints(playerId, false, +1);
-	}
-
-	function removePlayerGamePoints(playerId: string) {
-		updatePoints(playerId, false, -1);
-	}
-
-	function updatePoints(playerId: string, isShowPoints: boolean, change: number) {
-		const gamePointsInfo = $gamePoints.find((x) => x.playerId == playerId)!;
-		App.getInstance().sendMessage({
-			type: ClientEvents.GAME_MASTER_ACTION,
-			data: {
-				game: Games.Generic,
-				action: isShowPoints
-					? GenericGameMasterActions.SHOW_POINTS_CHANGED
-					: GenericGameMasterActions.GAME_POINTS_CHANGED,
-				playerId: playerId,
-				points: (isShowPoints ? gamePointsInfo.showPoints : gamePointsInfo.gamePoints) + change
-			}
-		});
+		if (isShowPoints) {
+			App.getInstance().Socket.emit(
+				'CHANGE_SHOW_POINTS',
+				playerId,
+				Math.max(entry.showPoints + delta, 0)
+			);
+		} else {
+			App.getInstance().Socket.emit(
+				'CHANGE_GAME_POINTS',
+				playerId,
+				Math.max(entry.gamePoints + delta, 0)
+			);
+		}
 	}
 
 	function startShow() {
@@ -54,14 +43,7 @@
 			return;
 		}
 
-		App.getInstance().sendMessage({
-			type: ClientEvents.GAME_MASTER_ACTION,
-			data: {
-				game: Games.Generic,
-				action: GenericGameMasterActions.START_GAMESHOW,
-				pointsNeededToWin: pointsToWin
-			}
-		});
+		App.getInstance().Socket.emit('START_SHOW', pointsToWin);
 	}
 
 	function startGame() {
@@ -69,92 +51,141 @@
 	}
 
 	function updateStreamerName() {
-		App.getInstance().sendMessage({
-			type: ClientEvents.GAME_MASTER_ACTION,
-			data: {
-				game: Games.Generic,
-				action: GenericGameMasterActions.SET_STREAMER,
-				streamerName
-			}
-		});
+		App.getInstance().Socket.emit('SET_STREAMER_NAME', streamerName);
 	}
 
 	function updateCamUrl() {
-		App.getInstance().sendMessage({
-			type: ClientEvents.GAME_MASTER_ACTION,
-			data: {
-				game: Games.Generic,
-				action: GenericGameMasterActions.SET_BROADCASTER_LINK,
-				link: broadcasterUrl
-			}
-		});
+		App.getInstance().Socket.emit('SET_STREAMER_CAM_LINK', broadcasterUrl);
 	}
 
-	const gamesMapping: Record<Games, string> = {
-		[Games.Generic]: 'Start',
-		[Games.Memory]: 'Memory'
-	};
+	const gameOptions = gameModules.map((module) => ({
+		value: module.id,
+		label: module.displayName
+	}));
+
+	function pointsOf(playerId: PlayerId) {
+		return $gamePoints.find((x) => x.playerId == playerId);
+	}
 </script>
 
-<div class="flex flex-col">
-	<GroupBox title="Punkte">
-		{#each $player as currentPlayer, _ (currentPlayer.id)}
-			<GroupBox title="Spieler {_}" class="mx-4 flex-grow">
-				<div>Name: {currentPlayer.name}</div>
-				<div class="grid grid-cols-2">
-					<div class="flex flex-row p-2 items-center justify-center">
-						<button
-							class="flex items-center justify-center w-10 h-8 bg-red-400 rounded-l-2xl font-bold text-lg"
-							on:click={() => removePlayerShowPoints(currentPlayer.id)}>-</button
-						>
-						<div class="flex-grow flex items-center justify-center h-8 text-center bg-slate-500">
-							Show: {$gamePoints.find((x) => x.playerId == currentPlayer.id)?.showPoints}
-						</div>
-						<button
-							class="flex items-center justify-center w-10 h-8 bg-green-400 rounded-r-2xl font-bold text-lg"
-							on:click={() => addPlayerShowPoints(currentPlayer.id)}>+</button
-						>
-					</div>
-					<div class="flex flex-row p-2 items-center justify-center">
-						<button
-							class="flex items-center justify-center w-10 h-8 bg-red-400 rounded-l-2xl font-bold text-lg"
-							on:click={() => removePlayerGamePoints(currentPlayer.id)}>-</button
-						>
-						<div class="flex-grow flex items-center justify-center h-8 text-center bg-slate-500">
-							Game: {$gamePoints.find((x) => x.playerId == currentPlayer.id)?.gamePoints}
-						</div>
-						<button
-							class="flex items-center justify-center w-10 h-8 bg-green-400 rounded-r-2xl font-bold text-lg"
-							on:click={() => addPlayerGamePoints(currentPlayer.id)}>+</button
-						>
-					</div>
+<div class="grid gap-4 lg:grid-cols-2">
+	<div>
+		<GroupBox title="Punkte" subtitle="Show- und Spielpunkte manuell korrigieren">
+			{#if $player.length === 0}
+				<div class="flex flex-col items-center gap-2 py-8 text-center text-base-content/45">
+					<Icon icon="mdi:account-off-outline" width="32" />
+					<p class="text-sm">Noch keine Spieler verbunden.</p>
 				</div>
-			</GroupBox>
-		{/each}
-	</GroupBox>
-	<GenericTabSteuerung />
-	<GroupBox title="Informationen">
-		<FormField label="Twitch Name">
-			<input type="text" bind:value={streamerName} on:blur={updateStreamerName} />
-		</FormField>
-		<FormField label="Moderator Cam">
-			<input type="url" placeholder="" bind:value={broadcasterUrl} on:blur={updateCamUrl} />
-		</FormField>
-	</GroupBox>
-	<GroupBox title="Phase">
-		<FormField label="Show Starten">
-			<GameshowButton on:click={startShow} disabled={$gameshowStarted}>Start Show</GameshowButton>
-		</FormField>
-		<FormField label="Punkte um zu gewinnen">
-			<input type="number" bind:value={pointsToWin} />
-		</FormField>
-	</GroupBox>
-	<GroupBox title="Game">
-		<FormField label="Spiel">
-			<Select bind:value={selectedGame} options={getOptionsByEnum(gamesMapping)} />
-		</FormField>
-		<div class="mt-2 flex">
-			<GameshowButton on:click={startGame}>Spiel starten</GameshowButton>
-		</div>
-	</GroupBox>
+			{:else}
+				<div class="flex flex-col gap-3">
+					{#each $player as currentPlayer (currentPlayer.id)}
+						<div class="rounded-box border border-base-content/10 bg-base-100/50 p-3">
+							<div class="mb-3 flex items-center gap-2">
+								<div class="avatar placeholder">
+									<div class="w-8 rounded-full bg-primary/20 text-primary">
+										<span class="text-xs font-bold">
+											{currentPlayer.name.slice(0, 2).toUpperCase()}
+										</span>
+									</div>
+								</div>
+								<span class="font-semibold">{currentPlayer.name}</span>
+							</div>
+
+							<div class="grid gap-2 sm:grid-cols-2">
+								{#each [{ label: 'Show', isShow: true, value: pointsOf(currentPlayer.id)?.showPoints ?? 0 }, { label: 'Spiel', isShow: false, value: pointsOf(currentPlayer.id)?.gamePoints ?? 0 }] as counter}
+									<div
+										class="flex items-center justify-between gap-2 rounded-btn bg-base-200/60 p-1.5"
+									>
+										<button
+											class="btn btn-circle btn-ghost btn-xs text-error hover:bg-error/15"
+											aria-label="{counter.label}punkt abziehen"
+											on:click={() => adjustPoints(currentPlayer.id, counter.isShow, -1)}
+										>
+											<Icon icon="mdi:minus" width="16" />
+										</button>
+										<div class="text-center leading-none">
+											<div class="readout text-lg">{counter.value}</div>
+											<div class="text-[0.65rem] uppercase tracking-wider text-base-content/45">
+												{counter.label}
+											</div>
+										</div>
+										<button
+											class="btn btn-circle btn-ghost btn-xs text-success hover:bg-success/15"
+											aria-label="{counter.label}punkt hinzufügen"
+											on:click={() => adjustPoints(currentPlayer.id, counter.isShow, 1)}
+										>
+											<Icon icon="mdi:plus" width="16" />
+										</button>
+									</div>
+								{/each}
+							</div>
+						</div>
+					{/each}
+				</div>
+			{/if}
+		</GroupBox>
+
+		<GenericTabSteuerung />
+	</div>
+
+	<div>
+		<GroupBox title="Show" subtitle="Ablauf starten und Spiel auswählen">
+			<div class="flex flex-col gap-4">
+				<div class="rounded-box border border-base-content/10 bg-base-100/50 p-3">
+					<FormField label="Punkte zum Sieg" stacked>
+						<input
+							type="number"
+							min="1"
+							bind:value={pointsToWin}
+							disabled={$gameshowStarted}
+							class="input input-bordered input-sm w-full bg-base-100/60 focus:border-primary focus:outline-none"
+						/>
+					</FormField>
+
+					<GameshowButton
+						class="mt-3"
+						wide
+						variant={$gameshowStarted ? 'success' : 'primary'}
+						disabled={$gameshowStarted}
+						on:click={startShow}
+					>
+						<Icon icon={$gameshowStarted ? 'mdi:check-circle-outline' : 'mdi:play-circle-outline'} width="18" />
+						{$gameshowStarted ? 'Show läuft' : 'Show starten'}
+					</GameshowButton>
+				</div>
+
+				<div class="rounded-box border border-base-content/10 bg-base-100/50 p-3">
+					<FormField label="Spiel" stacked>
+						<Select bind:value={selectedGame} options={gameOptions} />
+					</FormField>
+
+					<GameshowButton class="mt-3" wide variant="secondary" on:click={startGame}>
+						<Icon icon="mdi:rocket-launch-outline" width="18" />
+						Spiel starten
+					</GameshowButton>
+				</div>
+			</div>
+		</GroupBox>
+
+		<GroupBox title="Übertragung" subtitle="Twitch-Kanal und Moderator-Kamera">
+			<FormField label="Twitch Name">
+				<input
+					type="text"
+					placeholder="LH_Lucky"
+					bind:value={streamerName}
+					on:blur={updateStreamerName}
+					class="input input-bordered input-sm w-full bg-base-100/60 focus:border-primary focus:outline-none"
+				/>
+			</FormField>
+			<FormField label="Moderator Cam">
+				<input
+					type="url"
+					placeholder="https://vdo.ninja/?view=..."
+					bind:value={broadcasterUrl}
+					on:blur={updateCamUrl}
+					class="input input-bordered input-sm w-full bg-base-100/60 focus:border-primary focus:outline-none"
+				/>
+			</FormField>
+		</GroupBox>
+	</div>
 </div>
