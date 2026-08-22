@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { DivIcon, latLng, type LatLngExpression } from 'leaflet';
+	import { latLng, type LatLngExpression } from 'leaflet';
 	import { controls } from '$lib/stores/gamemaster/PlayerStore';
 	import { currentPlayerId } from '$lib/stores/CredentialStore';
 	import LeafletMap from '$components/map/LeafletMap.svelte';

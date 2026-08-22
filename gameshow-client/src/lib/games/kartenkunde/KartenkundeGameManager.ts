@@ -26,8 +26,9 @@ import {
 	resetKartenkundeRound,
 	roundResult,
 	roundsWon,
-	totalQuestions
+	totalQuestions,
 } from './stores';
+import { leafletMarkers } from '$components/map/LeafletStore';
 
 export class KartenkundeGameManager extends BasicGameManager {
 	public registerEvents(): void {
@@ -43,21 +44,25 @@ export class KartenkundeGameManager extends BasicGameManager {
 				currentQuestionNumber.set(questionNumber);
 			})
 			.on('KARTENKUNDE_GUESS_PLACED', (playerId) => {
-				playersWhoGuessed.update((ids) =>
-					ids.includes(playerId) ? ids : [...ids, playerId]
-				);
+				playersWhoGuessed.update((ids) => (ids.includes(playerId) ? ids : [...ids, playerId]));
 			})
 			.on('KARTENKUNDE_LOCKED_IN', (playerId) => {
 				playersLockedIn.update((ids) => (ids.includes(playerId) ? ids : [...ids, playerId]));
 			})
 			.on('KARTENKUNDE_REVEALED', (result) => {
 				roundResult.set(result);
+
+				leafletMarkers.clearMarker();
+
+				result.guesses.forEach((guess) => {
+					leafletMarkers.addMarker(guess.location);
+				});
+				leafletMarkers.addMarker(result.correctLocation);
 			})
 			.on('KARTENKUNDE_SCORES', (scores) => {
 				roundsWon.set(scores);
 			})
 			.on('KARTENKUNDE_ANSWER_PREVIEW', (location) => {
-				// Only ever delivered to the gamemaster room.
 				gamemasterAnswerPreview.set(location);
 			});
 	}
@@ -77,11 +82,7 @@ export class KartenkundeGameManager extends BasicGameManager {
 	}
 
 	public startGameAsGamemaster(): void {
-		this.Socket.emit(
-			'KARTENKUNDE_START',
-			get(kartenkundeQuestions),
-			get(kartenkundePointsToWin)
-		);
+		this.Socket.emit('KARTENKUNDE_START', get(kartenkundeQuestions), get(kartenkundePointsToWin));
 	}
 
 	/** Move this client's marker. Repeatable until locked in. */

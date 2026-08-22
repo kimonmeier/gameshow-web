@@ -3,8 +3,9 @@ import type { PlayerId } from 'gameshow-lib/OpaqueTypes';
 import type { GeoLocation } from 'gameshow-lib/models/GeoLocation';
 import type {
 	KartenkundeQuestion,
-	KartenkundeRoundResult
+	KartenkundeRoundResult,
 } from 'gameshow-lib/games/kartenkunde/KartenkundeQuestion';
+import { leafletMarkers } from '$components/map/LeafletStore';
 
 /** Question set the gamemaster configures before starting. */
 export const kartenkundeQuestions = writable<KartenkundeQuestion[]>([]);
@@ -33,7 +34,7 @@ export const gamemasterAnswerPreview = writable<GeoLocation | null>(null);
 /** True while players may still move and commit their marker. */
 export const isRoundOpen: Readable<boolean> = derived(
 	[currentQuestion, roundResult],
-	([$currentQuestion, $roundResult]) => $currentQuestion != null && $roundResult == null
+	([$currentQuestion, $roundResult]) => $currentQuestion != null && $roundResult == null,
 );
 
 /** Clears everything belonging to a single round. */
@@ -43,4 +44,5 @@ export function resetKartenkundeRound(): void {
 	playersLockedIn.set([]);
 	roundResult.set(null);
 	gamemasterAnswerPreview.set(null);
+	leafletMarkers.clearMarker();
 }
