@@ -72,6 +72,9 @@ describe('a game module composed with the show core', () => {
 		playerA = show.addPlayer('A');
 		show.addPlayer('B');
 
+		// Control flows from the real show core here, so SWAP_CONTROLS moves it.
+		show.useControlFrom(() => showManager.controlHolders);
+		showManager.givePlayersControl();
 		show.connect(showManager, playerA);
 		playerSocket = show.connect(memory, playerA);
 		gm = show.connectGamemaster(memory);

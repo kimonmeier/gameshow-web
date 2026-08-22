@@ -107,3 +107,62 @@
 .leaflet-popup-tip {
 	@apply bg-base-200 text-base-content;
 }
+
+/* ---------------------------------------------------------------------------
+   Map markers. Leaflet builds these outside Svelte, so their styling cannot be
+   component-scoped and lives here instead.
+   --------------------------------------------------------------------------- */
+.gs-marker {
+	background: transparent;
+	border: 0;
+}
+
+.gs-marker .gs-marker-wrap {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	filter: drop-shadow(0 4px 6px rgb(0 0 0 / 0.45));
+}
+
+.gs-marker .gs-marker-label {
+	position: absolute;
+	top: -0.55rem;
+	left: 50%;
+	transform: translateX(-50%);
+	padding: 0.05rem 0.4rem;
+	border-radius: 999px;
+	font-family: theme('fontFamily.sans');
+	font-size: 0.6rem;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	color: rgb(255 255 255 / 0.95);
+	white-space: nowrap;
+	box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+}
+
+/* The player's own pin sits proud of the others. */
+.gs-marker-own .gs-marker-wrap {
+	transform: scale(1.08);
+}
+
+/* Opponent pins are present but visually secondary. */
+.gs-marker-other .gs-marker-wrap {
+	opacity: 0.88;
+}
+
+/* The answer pulses once it appears, so the eye goes to it first. */
+.gs-marker-correct .gs-marker-wrap {
+	animation: gs-answer-pop 0.55s cubic-bezier(0.18, 1.4, 0.4, 1) both;
+}
+
+@keyframes gs-answer-pop {
+	0% {
+		transform: scale(0.4);
+		opacity: 0;
+	}
+	100% {
+		transform: scale(1);
+		opacity: 1;
+	}
+}

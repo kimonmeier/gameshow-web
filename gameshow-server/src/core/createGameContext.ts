@@ -14,9 +14,14 @@ import { GAMEMASTER_ROOM, gamemasterOnly } from './Authorization';
 /**
  * Narrows PlayerManager down to the read/score surface games are allowed.
  */
-export function createPlayerApi(playerManager: PlayerManager): PlayerApi {
+export function createPlayerApi(
+	playerManager: PlayerManager,
+	controlHolders: () => PlayerId[],
+): PlayerApi {
 	return {
 		all: () => playerManager.getPlayers(),
+		connected: () => playerManager.getPlayers().filter((player) => player.connected),
+		hasControl: (playerId) => controlHolders().includes(playerId),
 		getGamePoints: (playerId) => playerManager.getGamePoints(playerId),
 		setGamePoints: (playerId, points) => playerManager.setGamePoints(playerId, points),
 		addGamePoints: (playerId, delta) =>
@@ -32,13 +37,18 @@ export type GameContextDependencies = {
 	historyManager: HistoryManager;
 	eventbus: BrainBattleEventBus;
 	clock: Clock;
+	/**
+	 * Who may act right now. A function rather than a value because control
+	 * changes throughout a game and the context is built once.
+	 */
+	controlHolders: () => PlayerId[];
 };
 
 /**
  * Builds the single object a game module is handed at construction.
  */
 export function createGameContext(id: GameId, deps: GameContextDependencies): GameContext {
-	const players = createPlayerApi(deps.playerManager);
+	const players = createPlayerApi(deps.playerManager, deps.controlHolders);
 
 	return {
 		id,

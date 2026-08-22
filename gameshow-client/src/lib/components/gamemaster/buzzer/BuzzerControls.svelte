@@ -5,11 +5,11 @@
 	import Icon from '@iconify/svelte';
 
 	function releaseBuzzer() {
-		App.getInstance().Socket.emit('RELEASE_BUZZER');
+		App.getInstance().requireSocket().emit('RELEASE_BUZZER');
 	}
 
 	function lockBuzzer() {
-		App.getInstance().Socket.emit('LOCK_BUZZER');
+		App.getInstance().requireSocket().emit('LOCK_BUZZER');
 	}
 </script>
 

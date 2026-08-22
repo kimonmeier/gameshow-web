@@ -43,6 +43,8 @@ export class KartenkundeGameManager extends BasicGameManager {
 	private roundsWon = new Map<PlayerId, number>();
 	private lastResult?: KartenkundeRoundResult;
 	private revealed = false;
+	/** Guards against ending the same game twice. */
+	private finished = false;
 
 	public registerSocket(socket: AppSocket, uuid: PlayerId): void {
 		const gm = this.gamemasterGuard(socket);
@@ -75,6 +77,7 @@ export class KartenkundeGameManager extends BasicGameManager {
 		this.questionIndex = -1;
 		this.roundsWon = new Map();
 		this.lastResult = undefined;
+		this.finished = false;
 		this.resetRound();
 
 		this.eventbus.dispatch({
@@ -115,6 +118,11 @@ export class KartenkundeGameManager extends BasicGameManager {
 			return;
 		}
 
+		// Matches what the client allows, and cannot be bypassed from a console.
+		if (!this.players.hasControl(playerId)) {
+			return;
+		}
+
 		this.guesses.set(playerId, location);
 
 		// Only that a guess exists - never where - so players cannot copy.
@@ -126,10 +134,16 @@ export class KartenkundeGameManager extends BasicGameManager {
 			return;
 		}
 
+		if (!this.players.hasControl(playerId)) {
+			return;
+		}
+
 		this.lockedIn.add(playerId);
 		this.sendMessage('KARTENKUNDE_LOCKED_IN', playerId);
 
-		const everyone = this.players.all();
+		// Only players who are actually reachable can still lock in; waiting on a
+		// dropped one would stall the round for its whole grace period.
+		const everyone = this.players.connected();
 		if (everyone.length > 0 && everyone.every((player) => this.lockedIn.has(player.id))) {
 			this.reveal();
 		}
@@ -199,6 +213,14 @@ export class KartenkundeGameManager extends BasicGameManager {
 	}
 
 	private finish(): void {
+		// Two paths lead here - the reveal-hold timer and running out of
+		// questions - and they can both fire for the same game.
+		if (this.finished) {
+			return;
+		}
+
+		this.finished = true;
+
 		this.eventbus.dispatch({
 			event: { type: 'FINISH_GAME_ANNOUNCE_WINNER', payload: undefined },
 		});

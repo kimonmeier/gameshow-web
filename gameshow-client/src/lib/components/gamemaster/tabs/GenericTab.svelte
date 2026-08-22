@@ -24,13 +24,13 @@
 		}
 
 		if (isShowPoints) {
-			App.getInstance().Socket.emit(
+			App.getInstance().requireSocket().emit(
 				'CHANGE_SHOW_POINTS',
 				playerId,
 				Math.max(entry.showPoints + delta, 0)
 			);
 		} else {
-			App.getInstance().Socket.emit(
+			App.getInstance().requireSocket().emit(
 				'CHANGE_GAME_POINTS',
 				playerId,
 				Math.max(entry.gamePoints + delta, 0)
@@ -43,7 +43,7 @@
 			return;
 		}
 
-		App.getInstance().Socket.emit('START_SHOW', pointsToWin);
+		App.getInstance().requireSocket().emit('START_SHOW', pointsToWin);
 	}
 
 	function startGame() {
@@ -51,11 +51,11 @@
 	}
 
 	function updateStreamerName() {
-		App.getInstance().Socket.emit('SET_STREAMER_NAME', streamerName);
+		App.getInstance().requireSocket().emit('SET_STREAMER_NAME', streamerName);
 	}
 
 	function updateCamUrl() {
-		App.getInstance().Socket.emit('SET_STREAMER_CAM_LINK', broadcasterUrl);
+		App.getInstance().requireSocket().emit('SET_STREAMER_CAM_LINK', broadcasterUrl);
 	}
 
 	const gameOptions = gameModules.map((module) => ({

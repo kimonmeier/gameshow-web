@@ -142,15 +142,26 @@ describe('ShowManager', () => {
 			expect(show.recorder.firstArgsOf('PLAYER_WON_CURRENT_GAME')?.[0]).toBe(playerB);
 		});
 
-		it('credits show points only after the announcement delay', () => {
+		it('credits show points immediately, so the scoreboard can animate to them', () => {
 			show.playerManager.setGamePoints(playerA, 2);
 
 			manager.finishCurrentGameAndAnnounceWinner();
-			expect(show.playerManager.getShowPoints(playerA)).toBe(0);
+
+			// The scoreboard screen animates the bar from the previous total to
+			// the new one, so the client needs the new value up front.
+			expect(show.playerManager.getShowPoints(playerA)).toBe(1);
+		});
+
+		it('holds the show-won announcement back until the scoreboard has played', () => {
+			gm.fire('START_SHOW', 1);
+			show.playerManager.setGamePoints(playerA, 2);
+
+			manager.finishCurrentGameAndAnnounceWinner();
+			expect(show.recorder.sent('SHOW_WON')).toBe(false);
 
 			show.advance(10_000);
 
-			expect(show.playerManager.getShowPoints(playerA)).toBe(1);
+			expect(show.recorder.sent('SHOW_WON')).toBe(true);
 		});
 
 		it('awards show points, not game points (regression: it credited game points post-reset)', () => {

@@ -23,12 +23,15 @@
 	setLeafletContext(map);
 
 	onMount(() => {
-		L.tileLayer('https://tiles.stadiamaps.com/tiles/stamen_watercolor/{z}/{x}/{y}.jpg', {
-			minZoom: 1,
-			maxZoom: 16,
-			updateWhenZooming: true,
-			updateWhenIdle: true
-		}).addTo(map);
+		L.tileLayer(
+			'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+			{
+				minZoom: 1,
+				maxZoom: 16,
+				updateWhenZooming: true,
+				updateWhenIdle: true
+			}
+		).addTo(map);
 
 		map.touchZoom.disable();
 		map.doubleClickZoom.disable();

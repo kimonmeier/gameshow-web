@@ -6,6 +6,8 @@ import { get } from 'svelte/store';
 import { gameWinner, maxPointsToWin } from '$lib/stores/GameStore';
 import type { PlayerId } from 'gameshow-lib/OpaqueTypes';
 
+let nextColorIndex = 0;
+
 function addPlayer() {
 	const id = crypto.randomUUID() as PlayerId;
 
@@ -13,6 +15,7 @@ function addPlayer() {
 		id,
 		name: 'Player',
 		link: '',
+		colorIndex: nextColorIndex++,
 	});
 
 	gamePoints.addPlayer(id);

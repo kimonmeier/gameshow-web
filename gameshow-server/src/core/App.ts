@@ -70,6 +70,8 @@ export default class App {
 				historyManager: this.HistoryManager,
 				eventbus: this.Eventbus,
 				clock: this.Clock,
+				// The show core owns control; games read it to police their own turns.
+				controlHolders: () => this.ShowManager.controlHolders,
 			});
 
 			this.Games.set(module.id, module.create(context));

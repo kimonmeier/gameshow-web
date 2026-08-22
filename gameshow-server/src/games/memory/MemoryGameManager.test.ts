@@ -24,6 +24,8 @@ describe('MemoryGameManager', () => {
 		socketA = show.connect(manager, playerA);
 		socketB = show.connect(manager, playerB);
 		gm = show.connectGamemaster(manager);
+		// Memory is turn-based; the server now refuses input without control.
+		show.giveControl(playerA, playerB);
 		show.recorder.clear();
 	});
 
@@ -91,6 +93,7 @@ describe('MemoryGameManager', () => {
 				const localShow = new FakeShow();
 				const localManager = new MemoryGameManager(localShow.contextFor('memory'));
 				const id = localShow.addPlayer();
+				localShow.giveControl(id);
 				localShow.connect(localManager, id);
 				const socket = localShow.connectGamemaster(localManager);
 				socket.fire('START_MEMORY', { anzCol: 6, anzRows: 4 }, 1);

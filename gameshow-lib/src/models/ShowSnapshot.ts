@@ -1,9 +1,12 @@
 import type { PlayerId } from '../OpaqueTypes';
+import type { PlayerColorIndex } from '../PlayerColor';
 
 export type PlayerSnapshot = {
 	id: PlayerId;
 	name: string;
 	link: string;
+	/** The player's colour slot for the whole show. */
+	colorIndex: PlayerColorIndex;
 	/** False while the player is dropped but inside the reconnect grace period. */
 	connected: boolean;
 	showPoints: number;

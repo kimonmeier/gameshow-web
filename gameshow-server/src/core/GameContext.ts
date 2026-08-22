@@ -14,7 +14,18 @@ import { Clock } from './Clock';
  * move points, but cannot add or remove players or reset the show.
  */
 export interface PlayerApi {
-	all(): { id: PlayerId; name: string; link: string }[];
+	all(): { id: PlayerId; name: string; link: string; connected: boolean }[];
+
+	/** Players who are actually reachable right now. */
+	connected(): { id: PlayerId; name: string; link: string; connected: boolean }[];
+
+	/**
+	 * Whether this player is currently allowed to act.
+	 *
+	 * A game that is turn-based must check this before accepting input: the
+	 * client only disables its buttons, which stops nobody with a console open.
+	 */
+	hasControl(playerId: PlayerId): boolean;
 	getGamePoints(playerId: PlayerId): number;
 	setGamePoints(playerId: PlayerId, points: number): void;
 	addGamePoints(playerId: PlayerId, delta: number): void;

@@ -2,12 +2,19 @@ import { writable } from 'svelte/store';
 
 const STORAGE_KEY = 'gameshow.expertMode';
 
+/**
+ * Reads the flag defensively.
+ *
+ * This runs at module load, so anything thrown here takes the whole app down.
+ * A browser with storage disabled exposes a localStorage object whose methods
+ * throw or are missing, which is not the same as it being undefined.
+ */
 function readInitial(): boolean {
-	if (typeof localStorage === 'undefined') {
+	try {
+		return globalThis.localStorage?.getItem(STORAGE_KEY) === 'true';
+	} catch {
 		return false;
 	}
-
-	return localStorage.getItem(STORAGE_KEY) === 'true';
 }
 
 function createExpertMode() {
@@ -15,9 +22,12 @@ function createExpertMode() {
 
 	/** Persist so a moderator who turned it on keeps it across a refresh. */
 	function persist(value: boolean): boolean {
-		if (typeof localStorage !== 'undefined') {
-			localStorage.setItem(STORAGE_KEY, String(value));
+		try {
+			globalThis.localStorage?.setItem(STORAGE_KEY, String(value));
+		} catch {
+			// Storage disabled or full: expert mode still works for this session.
 		}
+
 		return value;
 	}
 

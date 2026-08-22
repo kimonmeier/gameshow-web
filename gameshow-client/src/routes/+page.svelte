@@ -29,7 +29,7 @@
 		} else {
 			errors = undefined;
 
-			App.getInstance().Socket.emit(
+			App.getInstance().requireSocket().emit(
 				'PLAYER_CONNECTING',
 				username,
 				link,
@@ -73,7 +73,7 @@
 		}
 
 		return new Promise<boolean>((resolve) => {
-			App.getInstance().Socket.emit('PLAYER_REJOINING', token, (playerId) => {
+			App.getInstance().requireSocket().emit('PLAYER_REJOINING', token, (playerId) => {
 				if (!playerId) {
 					// The grace period expired; fall back to a normal login.
 					App.getInstance().forgetRejoinToken();

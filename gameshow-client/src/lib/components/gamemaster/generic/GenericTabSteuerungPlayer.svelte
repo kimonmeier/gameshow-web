@@ -7,11 +7,11 @@
 	export let player: PlayerModel;
 
 	function lockControls() {
-		App.getInstance().Socket.emit('TAKE_PLAYER_CONTROL', player.id);
+		App.getInstance().requireSocket().emit('TAKE_PLAYER_CONTROL', player.id);
 	}
 
 	function releaseControls() {
-		App.getInstance().Socket.emit('GIVE_PLAYER_CONTROL', player.id);
+		App.getInstance().requireSocket().emit('GIVE_PLAYER_CONTROL', player.id);
 	}
 
 	$: hasControl = $controls.find((x) => x == player.id) != null;

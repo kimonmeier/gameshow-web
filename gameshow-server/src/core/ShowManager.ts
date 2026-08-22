@@ -47,6 +47,8 @@ export class ShowManager implements BasicManager {
 	private games: Map<GameId, GameInstance> = new Map();
 	/** Which game is currently on air, for the snapshot. */
 	private runningGameId: GameId | null = null;
+	/** Guards against awarding the same game twice. */
+	private gameFinished: boolean = false;
 
 	public constructor(
 		connection: AppServer,
@@ -78,6 +80,7 @@ export class ShowManager implements BasicManager {
 			listener: (event) => {
 				this.currentGameNumber += 1;
 				this.runningGameId = event.payload.gameId;
+				this.gameFinished = false;
 
 				// Every client switches screen off this, not off its own local state.
 				this.sendMessage(
@@ -126,11 +129,26 @@ export class ShowManager implements BasicManager {
 				'CHANGE_SHOW_POINTS',
 				gm('CHANGE_SHOW_POINTS', (id, points) => this.playerManager.setShowPoints(id, points)),
 			)
-			.on('LOCK_BUZZER', gm('LOCK_BUZZER', () => this.lockBuzzer()))
-			.on('RELEASE_BUZZER', gm('RELEASE_BUZZER', () => this.releaseBuzzer()))
-			.on('PLAY_SOUND', gm('PLAY_SOUND', (sound) => this.sendMessage('SOUND_STARTED', sound)))
-			.on('STOP_SOUND', gm('STOP_SOUND', (sound) => this.sendMessage('SOUND_STOPPED', sound)))
-			.on('START_SHOW', gm('START_SHOW', (points) => this.startShow(points)))
+			.on(
+				'LOCK_BUZZER',
+				gm('LOCK_BUZZER', () => this.lockBuzzer()),
+			)
+			.on(
+				'RELEASE_BUZZER',
+				gm('RELEASE_BUZZER', () => this.releaseBuzzer()),
+			)
+			.on(
+				'PLAY_SOUND',
+				gm('PLAY_SOUND', (sound) => this.sendMessage('SOUND_STARTED', sound)),
+			)
+			.on(
+				'STOP_SOUND',
+				gm('STOP_SOUND', (sound) => this.sendMessage('SOUND_STOPPED', sound)),
+			)
+			.on(
+				'START_SHOW',
+				gm('START_SHOW', (points) => this.startShow(points)),
+			)
 			.on(
 				'GIVE_PLAYER_CONTROL',
 				gm('GIVE_PLAYER_CONTROL', (playerId) => this.givePlayerControl(playerId)),
@@ -147,12 +165,18 @@ export class ShowManager implements BasicManager {
 				}),
 			)
 			// Expert overrides: deliberate escape hatches for a wedged show.
-			.on('FORCE_SCREEN', gm('FORCE_SCREEN', (screen, gameId) => this.forceScreen(screen, gameId)))
+			.on(
+				'FORCE_SCREEN',
+				gm('FORCE_SCREEN', (screen, gameId) => this.forceScreen(screen, gameId)),
+			)
 			.on(
 				'FORCE_FINISH_GAME',
 				gm('FORCE_FINISH_GAME', () => this.finishCurrentGameAndAnnounceWinner()),
 			)
-			.on('FORCE_STATE_SYNC', gm('FORCE_STATE_SYNC', () => this.broadcastSnapshot()))
+			.on(
+				'FORCE_STATE_SYNC',
+				gm('FORCE_STATE_SYNC', () => this.broadcastSnapshot()),
+			)
 			.on(
 				'SET_STREAMER_CAM_LINK',
 				gm('SET_STREAMER_CAM_LINK', (link) => {
@@ -270,6 +294,13 @@ export class ShowManager implements BasicManager {
 	}
 
 	public finishCurrentGameAndAnnounceWinner(): void {
+		// A game can reach here from several directions - its own end condition,
+		// a timer, or the gamemaster's override. Awarding twice would hand the
+		// winner double show points.
+		if (this.gameFinished) {
+			return;
+		}
+
 		this.takePlayersControl();
 
 		const players = this.playerManager.getPlayers();
@@ -277,6 +308,8 @@ export class ShowManager implements BasicManager {
 		if (players.length === 0) {
 			return;
 		}
+
+		this.gameFinished = true;
 
 		const scores = players.map((player) => ({
 			id: player.id,
@@ -299,15 +332,14 @@ export class ShowManager implements BasicManager {
 		const winnerId = leaders[0].id;
 		const pointsAwarded = Math.max(this.currentGameNumber, 1);
 
+		const total = this.playerManager.getShowPoints(winnerId) + pointsAwarded;
+		this.playerManager.setShowPoints(winnerId, total);
 		this.sendMessage('PLAYER_WON_CURRENT_GAME', winnerId, pointsAwarded);
 		this.sendMessage('SOUND_STARTED', GameMasterAudioType.GAME_FINISHED);
 
 		this.playerManager.clearGame();
 
 		this.clock.after(POINT_AWARD_DELAY_MS, () => {
-			const total = this.playerManager.getShowPoints(winnerId) + pointsAwarded;
-			this.playerManager.setShowPoints(winnerId, total);
-
 			if (this.showStarted && this.pointsNeededToWin > 0 && total >= this.pointsNeededToWin) {
 				this.sendMessage('SHOW_WON', winnerId);
 			}

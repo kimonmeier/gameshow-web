@@ -12,6 +12,7 @@ import type { GameId } from 'gameshow-lib/OpaqueTypes';
 import { gameModules } from '$games/registry';
 import { INVALID_SECRET_CODE } from 'gameshow-lib/AuthCodes';
 import { eventLog, expertMode } from '$stores/ExpertStore';
+import { connectionLost } from '$stores/ConnectionStore';
 import { ShowScreen } from 'gameshow-lib/enum/ShowScreen';
 import type { ShowSnapshot } from 'gameshow-lib/models/ShowSnapshot';
 import { controls } from '$stores/gamemaster/PlayerStore';
@@ -37,7 +38,9 @@ export default class App {
 		return App.instance;
 	}
 
-	private client!: AppSocket;
+	private client: AppSocket | undefined;
+	/** Released on teardown; otherwise every retry adds another subscription. */
+	private unsubscribeExpertMode: (() => void) | undefined;
 	private showHandler!: ShowEventHandler;
 	/** One manager per registered game module, keyed by module id. */
 	private gameManagers: Map<GameId, BasicGameManager> = new Map();
@@ -75,7 +78,8 @@ export default class App {
 			snapshot.players.map((entry) => ({
 				id: entry.id,
 				name: entry.name,
-				link: entry.link
+				link: entry.link,
+				colorIndex: entry.colorIndex
 			}))
 		);
 
@@ -131,24 +135,29 @@ export default class App {
 	public startApp(options: { gamemasterSecret?: string } = {}): void {
 		this.lastConnectError = undefined;
 
-		this.client = io({
+		// A retry after a failed login must not leave the previous socket alive,
+		// or both would keep handling events.
+		this.teardown();
+
+		const socket: AppSocket = io({
 			autoConnect: true,
 			reconnection: true,
 			reconnectionAttempts: 10000,
 			auth: options.gamemasterSecret ? { gamemasterSecret: options.gamemasterSecret } : undefined
 		});
 
-		this.showHandler = new ShowEventHandler(this.client);
+		this.client = socket;
+		this.showHandler = new ShowEventHandler(socket);
 
 		// Managers come from the registry - this file never names a game.
 		this.gameManagers = new Map(
-			gameModules.map((module) => [module.id, module.createManager(this.client)])
+			gameModules.map((module) => [module.id, module.createManager(socket)])
 		);
 
-		this.registerHandlers(this.client);
-		this.installEventLog(this.client);
+		this.registerHandlers(socket);
+		this.installEventLog(socket);
 
-		this.client.open();
+		socket.open();
 	}
 
 	public get connectError(): ConnectFailure | undefined {
@@ -162,7 +171,7 @@ export default class App {
 	 */
 	private installEventLog(socket: AppSocket): void {
 		let recording = false;
-		expertMode.subscribe((on) => (recording = on));
+		this.unsubscribeExpertMode = expertMode.subscribe((on) => (recording = on));
 
 		socket.onAny((event: string, ...args: unknown[]) => {
 			if (recording) {
@@ -183,11 +192,12 @@ export default class App {
 
 	/** Emit an arbitrary event. Expert override - deliberately untyped. */
 	public sendRaw(event: string, args: unknown[]): void {
-		(this.client.emit as (ev: string, ...rest: unknown[]) => unknown)(event, ...args);
+		(this.requireSocket().emit as (ev: string, ...rest: unknown[]) => unknown)(event, ...args);
 	}
 
 	public stopApp(): void {
-		this.client.disconnect();
+		this.teardown();
+		connectionLost.set(false);
 
 		// Send the gamemaster back to their own login, not the player one - the
 		// stored secret there reconnects them automatically after a hiccup.
@@ -199,6 +209,12 @@ export default class App {
 	}
 
 	private registerHandlers(socket: AppSocket) {
+		socket.io.on('reconnect_failed', () => {
+			// socket.io has exhausted its attempts; now it really is over.
+			console.error('Reconnect attempts exhausted');
+			this.stopApp();
+		});
+
 		socket
 			.on('connect_error', (error) => {
 				// A rejected handshake is terminal: socket.io will not retry a
@@ -212,15 +228,28 @@ export default class App {
 
 				console.error('Connection failed:', error.message);
 			})
-			.on('disconnect', () => {
-				console.log('Disconnected');
-				this.stopApp();
+			.on('disconnect', (reason) => {
+				// socket.io fires this for every transport hiccup and then
+				// reconnects by itself. Tearing down here would cancel that
+				// reconnect and strand the player on the login screen, which
+				// defeats the rejoin token and the server's grace period.
+				if (reason === 'io server disconnect' || reason === 'io client disconnect') {
+					this.stopApp();
+					return;
+				}
+
+				console.warn(`Connection lost (${reason}); waiting for reconnect`);
+				connectionLost.set(true);
 			})
-			.on('PLAYER_JOINED', (playerId, name, link) => {
+			.on('connect', () => {
+				connectionLost.set(false);
+			})
+			.on('PLAYER_JOINED', (playerId, name, link, colorIndex) => {
 				player.addPlayer({
 					id: playerId,
 					link: link,
-					name: name
+					name: name,
+					colorIndex
 				});
 			})
 			.on('PLAYER_LEFT', (playerId) => {
@@ -254,12 +283,14 @@ export default class App {
 						break;
 				}
 			})
-			.on('GAME_SCREEN_STARTED', (gameId, _gameNumber, immediate) => {
+			.on('GAME_SCREEN_STARTED', (gameId, gameNumber, immediate) => {
 				// Strictly true: see the contract note about the recovery offset.
 				if (immediate === true) {
 					currentGameState.showGameImmediately(gameId as GameId);
 				} else {
-					currentGameState.startGame(gameId as GameId);
+					// The number comes from the server; a local counter would drift
+					// from it as soon as this client reconnected mid-show.
+					currentGameState.startGame(gameId as GameId, gameNumber);
 				}
 			})
 			.on('PLAYER_WON_CURRENT_GAME', (playerId) => {
@@ -321,6 +352,7 @@ export default class App {
 			throw new Error(`No client manager registered for game "${game}"`);
 		}
 
+		// The screen change comes back from the server, carrying the game number.
 		manager.startGameAsGamemaster();
 	}
 
@@ -328,7 +360,42 @@ export default class App {
 		return this.client?.connected ?? false;
 	}
 
-	public get Socket(): AppSocket {
+	/**
+	 * The live socket, or undefined before startApp has run.
+	 *
+	 * Typed honestly: pretending this is always present hid a crash on the
+	 * login page, where nothing is connected yet.
+	 */
+	public get Socket(): AppSocket | undefined {
 		return this.client;
+	}
+
+	/**
+	 * The socket, asserting it exists. For call sites that only run once
+	 * connected, where a missing socket is a genuine programming error.
+	 */
+	public requireSocket(): AppSocket {
+		if (!this.client) {
+			throw new Error('Not connected: startApp() has not run yet');
+		}
+
+		return this.client;
+	}
+
+	/** Closes the socket without navigating. Used on page unload. */
+	public closeConnection(): void {
+		this.teardown();
+	}
+
+	/** Closes the socket and drops anything hanging off it. */
+	private teardown(): void {
+		this.unsubscribeExpertMode?.();
+		this.unsubscribeExpertMode = undefined;
+
+		if (this.client) {
+			this.client.removeAllListeners();
+			this.client.close();
+			this.client = undefined;
+		}
 	}
 }

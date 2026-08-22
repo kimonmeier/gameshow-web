@@ -5,7 +5,7 @@
 	export let info: GameScreenNextGameInfo;
 
 	/** How long the name stays scrambled before it locks in. */
-	const SCRAMBLE_MS = 3_600;
+	const SCRAMBLE_MS = 2_800;
 	const TICK_MS = 55;
 	const GLYPHS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#@%&*?';
 
@@ -65,7 +65,9 @@
 
 <div class="next-game flex flex-col items-center gap-7 text-center">
 	<!-- Game number drops in and keeps a slow pulse so nothing is ever still. -->
-	<div class="badge-drop rounded-badge border border-primary/40 bg-primary/15 px-7 py-2.5 text-primary backdrop-blur-sm">
+	<div
+		class="badge-drop rounded-badge border border-primary/40 bg-primary/15 px-7 py-2.5 text-primary backdrop-blur-sm"
+	>
 		<span class="font-sans text-sm font-semibold uppercase tracking-[0.32em]">
 			Spiel {info.gameNumber}
 		</span>
@@ -92,9 +94,8 @@
 
 <style>
 	.badge-drop {
-		animation:
-			badge-in 0.55s cubic-bezier(0.22, 1.4, 0.4, 1) both,
-			badge-breathe 2.4s ease-in-out 0.6s infinite;
+		animation: badge-in 3.1s cubic-bezier(0.22, 1.4, 0.4, 1) both,
+			badge-breathe 5.1s ease-in-out 2.95s;
 	}
 
 	@keyframes badge-in {
@@ -109,12 +110,42 @@
 	}
 
 	@keyframes badge-breathe {
-		0%,
-		100% {
+		0% {
 			transform: translateY(0) scale(1);
 		}
-		50% {
-			transform: translateY(-0.25rem) scale(1.03);
+		1% {
+			transform: translateY(-0.1rem) scale(1);
+		}
+		6% {
+			transform: translateY(-0.15rem) scale(1.42);
+			filter: drop-shadow(0 0 70px oklch(var(--p) / 0.85));
+		}
+		15% {
+			transform: translateY(-0.25rem) scale(0.79);
+		}
+		20% {
+			transform: translateY(-0.3rem) scale(0.98);
+		}
+		30% {
+			transform: translateY(-0.4rem) scale(1);
+			filter: drop-shadow(0 0 45px oklch(var(--p) / 0.5));
+		}
+		55% {
+			transform: translateY(-0.3rem) scale(1);
+		}
+		63% {
+			transform: translateY(-0.25rem) scale(1.42);
+			filter: drop-shadow(0 0 70px oklch(var(--p) / 0.85));
+		}
+		70% {
+			transform: translateY(-0.15rem) scale(0.79);
+		}
+		78% {
+			transform: translateY(-0.1rem) scale(0.98);
+		}
+		100% {
+			transform: translateY(0) scale(1);
+			filter: drop-shadow(0 0 45px oklch(var(--p) / 0.5));
 		}
 	}
 
@@ -122,7 +153,7 @@
 		/* Fixed tracking keeps the scramble from jittering the layout. */
 		letter-spacing: 0.04em;
 		font-variant-ligatures: none;
-		animation: title-enter 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+		animation: title-enter 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
 	}
 
 	@keyframes title-enter {
@@ -139,10 +170,8 @@
 	/* While rolling: a constant shimmer plus a subtle shake. */
 	.title-rolling {
 		background-size: 220% 100%;
-		animation:
-			title-enter 0.6s cubic-bezier(0.22, 1, 0.36, 1) both,
-			gradient-roll 1.1s linear infinite,
-			title-jitter 0.14s steps(2, end) infinite;
+		animation: title-enter 0.6s cubic-bezier(0.22, 1, 0.36, 1) both,
+			gradient-roll 1.1s linear infinite, title-jitter 0.14s steps(2, end) infinite;
 	}
 
 	@keyframes gradient-roll {
@@ -163,9 +192,8 @@
 
 	/* On settle: a punch, then a slow float so the card never goes fully static. */
 	.title-settled {
-		animation:
-			title-land 0.7s cubic-bezier(0.18, 1.5, 0.4, 1) both,
-			title-float 3.2s ease-in-out 0.7s infinite;
+		animation: title-land 0.3s cubic-bezier(0.18, 1.5, 0.4, 1) both,
+			title-float 5.1s ease-in-out 0.7s;
 		filter: drop-shadow(0 0 45px oklch(var(--p) / 0.5));
 	}
 
@@ -183,12 +211,42 @@
 	}
 
 	@keyframes title-float {
-		0%,
-		100% {
-			transform: translateY(0);
+		0% {
+			transform: translateY(0) scale(1);
 		}
-		50% {
-			transform: translateY(-0.4rem);
+		1% {
+			transform: translateY(-0.1rem) scale(1);
+		}
+		6% {
+			transform: translateY(-0.15rem) scale(1.42);
+			filter: drop-shadow(0 0 70px oklch(var(--p) / 0.85));
+		}
+		15% {
+			transform: translateY(-0.25rem) scale(0.79);
+		}
+		20% {
+			transform: translateY(-0.3rem) scale(0.98);
+		}
+		30% {
+			transform: translateY(-0.4rem) scale(1);
+			filter: drop-shadow(0 0 45px oklch(var(--p) / 0.5));
+		}
+		55% {
+			transform: translateY(-0.3rem) scale(1);
+		}
+		63% {
+			transform: translateY(-0.25rem) scale(1.42);
+			filter: drop-shadow(0 0 70px oklch(var(--p) / 0.85));
+		}
+		70% {
+			transform: translateY(-0.15rem) scale(0.79);
+		}
+		78% {
+			transform: translateY(-0.1rem) scale(0.98);
+		}
+		100% {
+			transform: translateY(0) scale(1);
+			filter: drop-shadow(0 0 45px oklch(var(--p) / 0.5));
 		}
 	}
 
@@ -222,7 +280,7 @@
 
 	.reveal-bar {
 		width: 0%;
-		animation: reveal-fill 3.6s linear both;
+		animation: reveal-fill 2.8s linear both;
 	}
 
 	@keyframes reveal-fill {

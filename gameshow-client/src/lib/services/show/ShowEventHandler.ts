@@ -7,7 +7,8 @@ import {
 	ingameSound2,
 	ingameSound3,
 	ingameSound4,
-	ingameSound5
+	ingameSound5,
+	levelUpSound,
 } from '$lib/stores/AudioStore';
 import { get, type Readable } from 'svelte/store';
 import { gameMasterStreamerName, gamemasterCamLink } from '$lib/stores/GameStore';
@@ -36,18 +37,17 @@ export class ShowEventHandler {
 				buzzers.clearBuzzing();
 			})
 			.on('GAME_POINTS_CHANGED', (playerId, points) =>
-				gamePoints.updatePoints(playerId, null, points)
+				gamePoints.updatePoints(playerId, null, points),
 			)
 			.on('SHOW_POINTS_CHANGED', (playerId, points) =>
-				gamePoints.updatePoints(playerId, points, null)
+				gamePoints.updatePoints(playerId, points, null),
 			)
 			.on('PLAYER_BUZZED', (playerId, time) => buzzers.playerBuzzed(playerId, time))
 			.on('SOUND_STARTED', (sound) =>
 				this.playSound(
 					sound,
-					sound == GameMasterAudioType.SUCCESS_SOUND ||
-						sound == GameMasterAudioType.GAME_FINISHED
-				)
+					sound == GameMasterAudioType.SUCCESS_SOUND || sound == GameMasterAudioType.GAME_FINISHED,
+				),
 			)
 			.on('SOUND_STOPPED', (sound) => this.stopSound(sound))
 			.on('GAMEMASTER_CAM_LINK_SET', (link) => gamemasterCamLink.set(link))
@@ -58,7 +58,10 @@ export class ShowEventHandler {
 
 	private playSound(soundType: GameMasterAudioType, stopOthers: boolean): void {
 		if (stopOthers) {
-			this.playingSounds.forEach((type) => this.getAudioByType(type).stop());
+			// stopSound knows how to stop a whole family of tracks. Going through
+			// getAudioByType here would pick a *random* music track and stop that
+			// one instead of the one actually playing.
+			[...this.playingSounds].forEach((type) => this.stopSound(type));
 
 			this.playingSounds = [];
 		}
@@ -102,6 +105,9 @@ export class ShowEventHandler {
 				return get(answerWrongSound);
 			case GameMasterAudioType.SUCCESS_SOUND:
 				return get(answerRightSound);
+			case GameMasterAudioType.GAME_FINISHED:
+				return get(levelUpSound);
+			//TODO: Add Other Sounds
 			default:
 				throw new Error(`Unknown sound type: ${soundType}`);
 		}

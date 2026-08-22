@@ -1,5 +1,6 @@
 import { GameLayout } from '../../enum/GameLayout';
 import type { PlayerId } from '../../OpaqueTypes';
+import type { PlayerColorIndex } from '../../PlayerColor';
 import { GameMasterAudioType } from '../../enum/GameMasterAudioType';
 import { ShowScreen } from '../../enum/ShowScreen';
 import type { ShowSnapshot } from '../../models/ShowSnapshot';
@@ -10,7 +11,15 @@ export interface GenericServerToClientEvents {
 	/// @param id - The unique identifier of the player
 	/// @param name - The name of the player
 	/// @param link - A link associated with the player (e.g., profile link)
-	PLAYER_JOINED: (id: PlayerId, name: string, link: string) => void;
+	/// @param colorIndex - The player's colour slot for the whole show. Always
+	/// sent explicitly: connectionStateRecovery appends an offset to broadcasts,
+	/// so an optional trailing parameter would pick that string up instead.
+	PLAYER_JOINED: (
+		id: PlayerId,
+		name: string,
+		link: string,
+		colorIndex: PlayerColorIndex,
+	) => void;
 
 	/// Sent once to a joining or reconnecting client: the current state of the
 	/// show in a single message, instead of replaying every event that ever

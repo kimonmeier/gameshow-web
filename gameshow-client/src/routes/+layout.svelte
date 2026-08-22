@@ -8,6 +8,8 @@
 		buzzerSecondsVolume,
 		buzzerSound,
 		buzzerSoundVolume,
+		levelUpSound,
+		levelUpSoundVolume,
 		ingameSound1,
 		ingameSound2,
 		ingameSound3,
@@ -28,6 +30,7 @@
 	import ingameSoundFile4 from '$lib/assets/ingame_track_4.wav';
 	import ingameSoundFile5 from '$lib/assets/ingame_track_5.wav';
 	import nextGameSoundFile from '$lib/assets/nextGame.mp3';
+	import levelUpSoundFile from '$lib/assets/levelUpSound.mp3';
 	import App from '$lib/services/GameManager';
 	import '../app.css';
 	import { isBuzzerLocked } from '$lib/stores/BuzzerStore';
@@ -45,25 +48,52 @@
 	$ingameSound3 = new Sound(ingameSoundFile3, ingameSoundVolume, -0.05, { loop: true });
 	$ingameSound4 = new Sound(ingameSoundFile4, ingameSoundVolume, -0.05, { loop: true });
 	$ingameSound5 = new Sound(ingameSoundFile5, ingameSoundVolume, -0.05, { loop: true });
+	$levelUpSound = new Sound(levelUpSoundFile, levelUpSoundVolume);
+
+	/** True while the user is typing, so space belongs to the field. */
+	function isTyping(target: EventTarget | null): boolean {
+		const element = target as HTMLElement | null;
+
+		if (!element) {
+			return false;
+		}
+
+		return (
+			element.isContentEditable ||
+			['INPUT', 'TEXTAREA', 'SELECT'].includes(element.tagName) ||
+			// Space also activates a focused button; buzzing as well would fire twice.
+			element.tagName === 'BUTTON'
+		);
+	}
 
 	function keyDown(e: KeyboardEvent) {
-		if (e.keyCode == 32) {
-			if ($isBuzzerLocked) {
-				return;
-			}
-
-			if ($isGamemaster) {
-				return;
-			}
-
-			App.getInstance().Socket.emit('PLAYER_BUZZED', Date.now());
+		if (e.code !== 'Space' && e.keyCode !== 32) {
+			return;
 		}
+
+		if ($isBuzzerLocked || $isGamemaster || !$isLoggedIn) {
+			return;
+		}
+
+		if (isTyping(e.target)) {
+			return;
+		}
+
+		// Nothing is connected on the login page; emitting there used to throw.
+		const socket = App.getInstance().Socket;
+
+		if (!socket) {
+			return;
+		}
+
+		e.preventDefault();
+		socket.emit('PLAYER_BUZZED', Date.now());
 	}
 
 	function beforeUnload(eventargs: BeforeUnloadEvent) {
-		if ($isLoggedIn) {
-			App.getInstance().stopApp();
-		}
+		// Navigating away during unload is pointless; just close the socket so
+		// the server starts the grace period straight away.
+		App.getInstance().closeConnection();
 	}
 </script>
 

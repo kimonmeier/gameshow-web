@@ -6,7 +6,7 @@
 	import Icon from '@iconify/svelte';
 
 	function nextRound() {
-		App.getInstance().Socket.emit('PLAY_NEXT_ROUND');
+		App.getInstance().requireSocket().emit('PLAY_NEXT_ROUND');
 	}
 
 	/** Pairs found out of the total on the board. */

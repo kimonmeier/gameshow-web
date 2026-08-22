@@ -140,6 +140,14 @@ export class FakeShow {
 	public readonly clock: FakeClock;
 
 	private nextPlayerNumber = 1;
+	/** Who currently holds control, as the show core would report it. */
+	public controlHolders: PlayerId[] = [];
+	/**
+	 * Where the game contexts read control from. Defaults to the array above so
+	 * a unit test can just call giveControl; an integration test can point it
+	 * at a real ShowManager so SWAP_CONTROLS actually moves the turn.
+	 */
+	private controlProvider: () => PlayerId[] = () => this.controlHolders;
 
 	constructor() {
 		this.eventbus = createInMemoryEventBus<EventDeclaration>();
@@ -172,6 +180,7 @@ export class FakeShow {
 			historyManager: this.historyManager,
 			eventbus: this.eventbus,
 			clock: this.clock,
+			controlHolders: () => this.controlProvider(),
 		});
 	}
 
@@ -214,6 +223,20 @@ export class FakeShow {
 		const socket = new FakeSocket('gamemaster', id);
 		manager.registerSocket(socket, id);
 		return socket;
+	}
+
+	/** Read control from a real ShowManager instead of the local array. */
+	public useControlFrom(provider: () => PlayerId[]): void {
+		this.controlProvider = provider;
+	}
+
+	/** Hand a player control, so a turn-based game accepts their input. */
+	public giveControl(...playerIds: PlayerId[]): void {
+		this.controlHolders = [...new Set([...this.controlHolders, ...playerIds])];
+	}
+
+	public takeControl(playerId: PlayerId): void {
+		this.controlHolders = this.controlHolders.filter((id) => id !== playerId);
 	}
 
 	/** Move the show's clock forward, firing anything scheduled. */

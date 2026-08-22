@@ -3,6 +3,7 @@ import { AppServer, AppSocket } from './App';
 import { HistoryManager } from './HistoryManager';
 import { BasicManager } from './BasicManager';
 import { Clock } from './Clock';
+import { PLAYER_COLOR_COUNT, PlayerColorIndex } from 'gameshow-lib/PlayerColor';
 
 /**
  * How long a disconnected player keeps their seat and their score.
@@ -16,6 +17,8 @@ export interface Player {
 	id: PlayerId;
 	name: string;
 	link: string;
+	/** Colour slot this player keeps for the whole show. */
+	colorIndex: PlayerColorIndex;
 	/** False while the player is dropped but still inside the grace period. */
 	connected: boolean;
 }
@@ -123,11 +126,34 @@ export default class PlayerManager implements BasicManager {
 		this.historyManager.SendAndSaveToHistory('PLAYER_LEFT', playerId);
 	}
 
+	/**
+	 * Lowest colour slot nobody is using.
+	 *
+	 * Freeing a slot when a player leaves keeps a two-player show on the first
+	 * two colours even after someone rejoins.
+	 */
+	private nextFreeColorIndex(): PlayerColorIndex {
+		const taken = new Set(Array.from(this.players.values()).map((player) => player.colorIndex));
+
+		for (let index = 0; index < PLAYER_COLOR_COUNT; index++) {
+			if (!taken.has(index)) {
+				return index;
+			}
+		}
+
+		// More players than slots: wrap round rather than refusing the join.
+		return this.players.size % PLAYER_COLOR_COUNT;
+	}
+
 	private addPlayer(playerId: PlayerId, name: string, link: string): Player {
+		// A returning player keeps the slot their seat already held.
+		const existing = this.players.get(playerId);
+
 		const player: Player = {
 			id: playerId,
 			name: name,
 			link: link,
+			colorIndex: existing?.colorIndex ?? this.nextFreeColorIndex(),
 			connected: true,
 		};
 
@@ -139,7 +165,13 @@ export default class PlayerManager implements BasicManager {
 			this.rejoinTokens.set(token, playerId);
 		}
 
-		this.historyManager.SendAndSaveToHistory('PLAYER_JOINED', playerId, name, link);
+		this.historyManager.SendAndSaveToHistory(
+			'PLAYER_JOINED',
+			playerId,
+			name,
+			link,
+			player.colorIndex,
+		);
 
 		return player;
 	}
@@ -147,6 +179,10 @@ export default class PlayerManager implements BasicManager {
 	public clearGame(): void {
 		this.gameProgress.clear();
 		this.subGameProgress.clear();
+
+		this.players.forEach((player) => {
+			this.historyManager.SendAndSaveToHistory('GAME_POINTS_CHANGED', player.id, 0);
+		});
 	}
 
 	public getSubGamePoints(uuid: PlayerId): number {
@@ -187,6 +223,7 @@ export default class PlayerManager implements BasicManager {
 			id: player.id,
 			name: player.name,
 			link: player.link,
+			colorIndex: player.colorIndex,
 			connected: player.connected,
 			showPoints: this.getShowPoints(player.id),
 			gamePoints: this.getGamePoints(player.id),

@@ -25,6 +25,12 @@
 			tone: 'error'
 		},
 		{
+			type: GameMasterAudioType.GAME_FINISHED,
+			name: 'Punkte bekommen',
+			icon: 'mdi:plus',
+			tone: 'success'
+		},
+		{
 			type: GameMasterAudioType.GAME_MUSIC,
 			name: 'Spielmusik',
 			icon: 'mdi:music-note-outline',
@@ -39,11 +45,11 @@
 	} as const;
 
 	function playSound(type: GameMasterAudioType) {
-		App.getInstance().Socket.emit('PLAY_SOUND', type);
+		App.getInstance().requireSocket().emit('PLAY_SOUND', type);
 	}
 
 	function stopSound(type: GameMasterAudioType) {
-		App.getInstance().Socket.emit('STOP_SOUND', type);
+		App.getInstance().requireSocket().emit('STOP_SOUND', type);
 	}
 </script>
 

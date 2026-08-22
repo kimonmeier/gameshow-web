@@ -32,6 +32,8 @@ describe('KartenkundeGameManager', () => {
 		socketA = show.connect(manager, playerA);
 		socketB = show.connect(manager, playerB);
 		gm = show.connectGamemaster(manager);
+		// Both players guess simultaneously, so both hold control.
+		show.giveControl(playerA, playerB);
 		show.recorder.clear();
 	});
 

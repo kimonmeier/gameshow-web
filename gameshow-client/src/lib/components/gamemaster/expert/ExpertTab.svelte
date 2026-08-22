@@ -55,7 +55,7 @@
 	let rawFeedback: { ok: boolean; text: string } | undefined;
 
 	function forceScreen() {
-		App.getInstance().Socket.emit(
+		App.getInstance().requireSocket().emit(
 			'FORCE_SCREEN',
 			targetScreen,
 			targetScreen === ShowScreen.INGAME ? targetGame : undefined
@@ -63,11 +63,11 @@
 	}
 
 	function forceFinish() {
-		App.getInstance().Socket.emit('FORCE_FINISH_GAME');
+		App.getInstance().requireSocket().emit('FORCE_FINISH_GAME');
 	}
 
 	function forceResync() {
-		App.getInstance().Socket.emit('FORCE_STATE_SYNC');
+		App.getInstance().requireSocket().emit('FORCE_STATE_SYNC');
 	}
 
 	/** Local-only: fixes this browser without touching anyone else. */

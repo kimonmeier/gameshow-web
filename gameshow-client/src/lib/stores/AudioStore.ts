@@ -1,5 +1,5 @@
-import { Sound } from "$lib/components/sounds/Sound";
-import { writable } from "svelte/store";
+import { Sound } from '$lib/components/sounds/Sound';
+import { writable } from 'svelte/store';
 
 export const buzzerSound = writable<Sound>();
 export const buzzerSecondsSound = writable<Sound>();
@@ -11,6 +11,9 @@ export const buzzerSecondsVolume = writable<number>(0.5);
 
 export const nextGameSound = writable<Sound>();
 export const nextGameSoundVolume = writable<number>(0.4);
+
+export const levelUpSound = writable<Sound>();
+export const levelUpSoundVolume = writable<number>(0.1);
 
 export const answerRightSound = writable<Sound>();
 export const answerWrongSound = writable<Sound>();

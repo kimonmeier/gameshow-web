@@ -83,6 +83,7 @@ describe('a player socket cannot drive the show', () => {
 		memory = new MemoryGameManager(show.contextFor('memory'));
 		playerA = show.addPlayer('A');
 		show.addPlayer('B');
+		show.giveControl(playerA);
 		playerSocket = show.connect(show_, playerA);
 		memoryPlayerSocket = show.connect(memory, playerA);
 		show.recorder.clear();

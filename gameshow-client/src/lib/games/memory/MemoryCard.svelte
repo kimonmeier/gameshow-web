@@ -20,7 +20,7 @@
 			return;
 		}
 
-		App.getInstance().Socket.emit('CLICK_CARD', { x, y });
+		App.getInstance().requireSocket().emit('CLICK_CARD', { x, y });
 	}
 
 	$: position = { x, y };

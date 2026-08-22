@@ -4,8 +4,11 @@ import {
 	buzzerLastSecondSound,
 	buzzerSecondsSound,
 	buzzerSound,
-	buzzerSoundPlayed,
+	buzzerSoundPlayed
 } from './AudioStore';
+
+/** Seconds on the clock once someone buzzes. */
+const BUZZER_SECONDS = 5;
 
 interface BuzzerStore extends Readable<BuzzerInfo[]> {
 	clearBuzzing: () => void;
@@ -15,14 +18,31 @@ interface BuzzerStore extends Readable<BuzzerInfo[]> {
 function createBuzzerStore(): BuzzerStore {
 	const { subscribe, set } = writable<BuzzerInfo[]>([]);
 
-	const createTimeInterval = () => {
-		buzzerTimeRemaining.set(5);
+	let countdown: ReturnType<typeof setInterval> | undefined;
 
-		const intervallId = setInterval(() => {
+	function stopCountdown(): void {
+		if (countdown) {
+			clearInterval(countdown);
+			countdown = undefined;
+		}
+
+		buzzerTimeRemaining.set(null);
+	}
+
+	const createTimeInterval = () => {
+		// Releasing the buzzer mid-countdown used to leave the old interval
+		// running, so a second buzz stacked another one on top of it.
+		stopCountdown();
+		buzzerTimeRemaining.set(BUZZER_SECONDS);
+
+		countdown = setInterval(() => {
 			const remainingTime = get(buzzerTimeRemaining);
+
 			if (remainingTime == null) {
+				stopCountdown();
 				return;
 			}
+
 			get(buzzerSecondsSound).stop();
 			get(buzzerLastSecondSound).stop();
 
@@ -33,8 +53,7 @@ function createBuzzerStore(): BuzzerStore {
 			}
 
 			if (remainingTime == 0) {
-				clearInterval(intervallId);
-				buzzerTimeRemaining.set(null);
+				stopCountdown();
 				return;
 			}
 
@@ -45,23 +64,29 @@ function createBuzzerStore(): BuzzerStore {
 	return {
 		subscribe,
 		clearBuzzing: () => {
+			stopCountdown();
 			buzzerSoundPlayed.set(false);
 			set([]);
 		},
 		playerBuzzed: (playerId: string, time: number) => {
-			const array = get({ subscribe });
-			array.push({ playerId, buzzerTime: time, isLocked: false });
+			const entries = [...get({ subscribe }), { playerId, buzzerTime: time, isLocked: false }];
 
-			set(array.sort((z) => z.buzzerTime));
+			// Earliest buzz first. The old comparator took a single argument and
+			// returned a timestamp, so it never actually ordered anything - the
+			// leaderboard could hand the trophy to the slowest player.
+			entries.sort((a, b) => a.buzzerTime - b.buzzerTime);
+
+			set(entries);
 
 			if (get(buzzerSoundPlayed)) {
 				return;
 			}
+
 			buzzerSoundPlayed.set(true);
 			get(buzzerSound).play();
 
 			createTimeInterval();
-		},
+		}
 	};
 }
 

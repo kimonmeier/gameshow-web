@@ -107,6 +107,12 @@ export class MemoryGameManager extends BasicGameManager {
 	}
 
 	private handlePlayerClick(uuid: PlayerId, position: MemoryCardPosition): void {
+		// The client only disables the buttons; without this check anyone could
+		// emit CLICK_CARD from a console and play on their opponent's turn.
+		if (!this.players.hasControl(uuid)) {
+			return;
+		}
+
 		const currentCard = this.cards.find(
 			(x) => x.position.x == position.x && x.position.y == position.y,
 		);
