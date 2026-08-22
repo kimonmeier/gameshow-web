@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onDestroy, onMount } from 'svelte';
 	import { getLeafletContext } from './LeafletStore';
 	import { marker, type DivIcon, type Icon, type LatLngExpression } from 'leaflet';
 
@@ -7,7 +8,7 @@
 
 	let map = getLeafletContext();
 
-	marker(
+	const mapMarker = marker(
 		location,
 		icon == undefined
 			? undefined
@@ -15,4 +16,8 @@
 					icon: icon
 			  }
 	).addTo(map);
+
+	onDestroy(() => {
+		map.removeLayer(mapMarker);
+	});
 </script>
