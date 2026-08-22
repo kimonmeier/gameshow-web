@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { latLng, type LatLngExpression } from 'leaflet';
+	import { DivIcon, latLng, type LatLngExpression } from 'leaflet';
 	import { controls } from '$lib/stores/gamemaster/PlayerStore';
 	import { currentPlayerId } from '$lib/stores/CredentialStore';
 	import LeafletMap from '$components/map/LeafletMap.svelte';
 	import { kartenkunde } from './manager';
-	import { isRoundOpen, myGuess, playersLockedIn, roundResult } from './stores';
+	import { isRoundOpen, playersLockedIn, roundResult } from './stores';
 	import Icon from '@iconify/svelte';
+	import { leafletMarkers } from '$components/map/LeafletStore';
 
 	$: hasControl = $controls.find((x) => x == $currentPlayerId) != null;
 	$: hasLockedIn = $playersLockedIn.find((x) => x == $currentPlayerId) != null;
@@ -15,9 +16,11 @@
 		if (!canGuess) {
 			return;
 		}
+		leafletMarkers.clearMarker();
 
 		const { lat, lng } = latLng(event.detail);
 
+		leafletMarkers.addMarker(latLng(event.detail));
 		kartenkunde().placeGuess({ lat, lng });
 	}
 </script>
