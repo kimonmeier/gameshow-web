@@ -5,6 +5,29 @@ import type { AppSocket } from '$services/GameManager';
 import type { BasicGameManager } from '$services/games/BaiscGameManager';
 
 /**
+ * How a game hands over the values its gamemaster tab collected.
+ *
+ * Only settings belong here - the things typed in before the game runs. Live
+ * round state is rebuilt from the server on reconnect, so exporting it would
+ * only produce a snapshot that is stale the moment it is written.
+ */
+export interface GameSettingsSource {
+	/** Serializable snapshot of everything the gamemaster configured. */
+	export(): Record<string, unknown>;
+
+	/** One line for the export overview, so a mistake is visible before saving. */
+	summary(): string;
+
+	/**
+	 * Applies a snapshot from an export file.
+	 *
+	 * The file is hand-editable, so this must survive anything: it takes the
+	 * fields it understands and returns a message for each one it skipped.
+	 */
+	import(data: Record<string, unknown>): string[];
+}
+
+/**
  * Everything the app needs to know about one game.
  *
  * This replaces what used to be spread across the GameType enum, two switch
@@ -30,6 +53,9 @@ export interface ClientGameModule {
 
 	/** Optional gamemaster panel tab for setting this game up and driving it. */
 	readonly gamemasterTab?: ComponentType;
+
+	/** Exposes this game's configured settings to the export tab. */
+	readonly settings?: GameSettingsSource;
 
 	/** How each player's score is drawn on their card during this game. */
 	readonly pointLayout: GameLayout;

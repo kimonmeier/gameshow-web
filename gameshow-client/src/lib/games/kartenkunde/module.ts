@@ -6,6 +6,7 @@ import KartenkundeGame from './KartenkundeGame.svelte';
 import KartenkundeControl from './KartenkundeControl.svelte';
 import KartenkundeTab from './KartenkundeTab.svelte';
 import { KartenkundeGameManager } from './KartenkundeGameManager';
+import { kartenkundeSettings } from './settings';
 
 const kartenkundeModule: ClientGameModule = {
 	id: asGameId('kartenkunde'),
@@ -14,6 +15,7 @@ const kartenkundeModule: ClientGameModule = {
 	screen: KartenkundeGame,
 	control: KartenkundeControl,
 	gamemasterTab: KartenkundeTab,
+	settings: kartenkundeSettings,
 	pointLayout: GameLayout.POINTS_MAX,
 	maxPoints: 3,
 	createManager: (socket: AppSocket) => new KartenkundeGameManager(socket)

@@ -12,6 +12,8 @@
 	import { player } from '$stores/gamemaster/PlayerStore';
 	import { gameshowStarted } from '$stores/GameStore';
 	import Icon from '@iconify/svelte';
+	import ExportTab from '$components/gamemaster/tabs/ExportTab.svelte';
+	import ImportTab from '$components/gamemaster/tabs/ImportTab.svelte';
 	import ExpertTab from '$components/gamemaster/expert/ExpertTab.svelte';
 	import { expertMode } from '$stores/ExpertStore';
 
@@ -85,6 +87,8 @@
 			component: module.gamemasterTab!
 		})),
 		{ label: 'Sound', value: 'sound', component: SoundTab },
+		{ label: 'Export', value: 'export', component: ExportTab },
+		{ label: 'Import', value: 'import', component: ImportTab },
 		...($expertMode ? [{ label: 'Experte', value: 'expert', component: ExpertTab }] : [])
 	] satisfies TabInfo<string>[];
 
