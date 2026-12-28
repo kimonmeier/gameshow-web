@@ -3,8 +3,8 @@
 	"configurations": [
 		{
 			"name": "client",
-			"runtimeExecutable": "npm",
-			"runtimeArgs": ["run", "dev", "--workspace", "gameshow-client"],
+			"runtimeExecutable": "yarn",
+			"runtimeArgs": ["workspace", "gameshow-client", "run", "dev"],
 			"port": 5173
 		}
 	]

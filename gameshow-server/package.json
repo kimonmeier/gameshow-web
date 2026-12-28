@@ -10,7 +10,7 @@
 		"check": "tsc --noEmit",
 		"test": "vitest run",
 		"test:watch": "vitest",
-		"publish:bin": "npm run build && pkg dist/index.js -t node18-linux"
+		"publish:bin": "yarn run build && pkg dist/index.js -t node18-linux"
 	},
 	"keywords": [],
 	"author": "",
