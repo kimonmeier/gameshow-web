@@ -1,18 +1,24 @@
 <script lang="ts">
 	import {
 		answerRightSound,
+		answerSoundVolume,
 		answerWrongSound,
 		buzzerLastSecondSound,
 		buzzerSecondsSound,
+		buzzerSecondsVolume,
 		buzzerSound,
+		buzzerSoundVolume,
+		levelUpSound,
+		levelUpSoundVolume,
 		ingameSound1,
 		ingameSound2,
 		ingameSound3,
 		ingameSound4,
 		ingameSound5,
-		nextGameSound
+		ingameSoundVolume,
+		nextGameSound,
+		nextGameSoundVolume
 	} from '$lib/stores/AudioStore';
-	import { Sound } from 'svelte-sound';
 	import buzzerSoundFile from '$lib/assets/buzzer.mp3';
 	import buzzerSecondsSoundFile from '$lib/assets/buzzerSeconds.wav';
 	import buzzerLastSecondsSoundFile from '$lib/assets/buzzerLastSecond.wav';
@@ -24,51 +30,75 @@
 	import ingameSoundFile4 from '$lib/assets/ingame_track_4.wav';
 	import ingameSoundFile5 from '$lib/assets/ingame_track_5.wav';
 	import nextGameSoundFile from '$lib/assets/nextGame.mp3';
+	import levelUpSoundFile from '$lib/assets/levelUpSound.mp3';
 	import App from '$lib/services/GameManager';
 	import '../app.css';
-	import { ClientEvents } from 'gameshow-lib/enums/ClientEvents';
-	import { Games } from 'gameshow-lib/enums/Games';
-	import { GenericMitgliedActions } from 'gameshow-lib/message/generell/ClientMessageDetail';
 	import { isBuzzerLocked } from '$lib/stores/BuzzerStore';
-	import { isLoggedIn } from '$lib/stores/CredentialStore';
+	import { isGamemaster, isLoggedIn } from '$lib/stores/CredentialStore';
+	import { Sound } from '$lib/components/sounds/Sound';
 
-	$buzzerSound = new Sound(buzzerSoundFile, { volume: 0.4 });
-	$buzzerSecondsSound = new Sound(buzzerSecondsSoundFile, { volume: 0.6 });
-	$buzzerLastSecondSound = new Sound(buzzerLastSecondsSoundFile, { volume: 0.6 });
-	$answerRightSound = new Sound(answerRightSoundFile, { volume: 0.4 });
-	$answerWrongSound = new Sound(answerWrongSoundFile, { volume: 0.4 });
-	$ingameSound1 = new Sound(ingameSoundFile1, { loop: true, volume: 0.5 });
-	$ingameSound2 = new Sound(ingameSoundFile2, { loop: true, volume: 0.2 });
-	$ingameSound3 = new Sound(ingameSoundFile3, { loop: true, volume: 0.15 });
-	$ingameSound4 = new Sound(ingameSoundFile4, { loop: true, volume: 0.15 });
-	$ingameSound5 = new Sound(ingameSoundFile5, { loop: true, volume: 0.15 });
-	$nextGameSound = new Sound(nextGameSoundFile, { loop: false, volume: 0.6 });
+	$buzzerSound = new Sound(buzzerSoundFile, buzzerSoundVolume);
+	$buzzerSecondsSound = new Sound(buzzerSecondsSoundFile, buzzerSecondsVolume);
+	$buzzerLastSecondSound = new Sound(buzzerLastSecondsSoundFile, buzzerSecondsVolume);
+	$answerRightSound = new Sound(answerRightSoundFile, answerSoundVolume);
+	$answerWrongSound = new Sound(answerWrongSoundFile, answerSoundVolume);
+	$nextGameSound = new Sound(nextGameSoundFile, nextGameSoundVolume);
+	$ingameSound1 = new Sound(ingameSoundFile1, ingameSoundVolume, 0.3, { loop: true });
+	$ingameSound2 = new Sound(ingameSoundFile2, ingameSoundVolume, 0, { loop: true });
+	$ingameSound3 = new Sound(ingameSoundFile3, ingameSoundVolume, -0.05, { loop: true });
+	$ingameSound4 = new Sound(ingameSoundFile4, ingameSoundVolume, -0.05, { loop: true });
+	$ingameSound5 = new Sound(ingameSoundFile5, ingameSoundVolume, -0.05, { loop: true });
+	$levelUpSound = new Sound(levelUpSoundFile, levelUpSoundVolume);
+
+	/** True while the user is typing, so space belongs to the field. */
+	function isTyping(target: EventTarget | null): boolean {
+		const element = target as HTMLElement | null;
+
+		if (!element) {
+			return false;
+		}
+
+		return (
+			element.isContentEditable ||
+			['INPUT', 'TEXTAREA', 'SELECT'].includes(element.tagName) ||
+			// Space also activates a focused button; buzzing as well would fire twice.
+			element.tagName === 'BUTTON'
+		);
+	}
 
 	function keyDown(e: KeyboardEvent) {
-		if (e.keyCode == 32) {
-			if ($isBuzzerLocked) {
-				return;
-			}
-
-			App.getInstance().sendMessage({
-				type: ClientEvents.MITGLIED_ACTION,
-				data: {
-					game: Games.Generic,
-					action: GenericMitgliedActions.BUZZER_PRESSED
-				}
-			});
+		if (e.code !== 'Space' && e.keyCode !== 32) {
+			return;
 		}
+
+		if ($isBuzzerLocked || $isGamemaster || !$isLoggedIn) {
+			return;
+		}
+
+		if (isTyping(e.target)) {
+			return;
+		}
+
+		// Nothing is connected on the login page; emitting there used to throw.
+		const socket = App.getInstance().Socket;
+
+		if (!socket) {
+			return;
+		}
+
+		e.preventDefault();
+		socket.emit('PLAYER_BUZZED', Date.now());
 	}
 
 	function beforeUnload(eventargs: BeforeUnloadEvent) {
-		if ($isLoggedIn) {
-			App.getInstance().stopApp();
-		}
+		// Navigating away during unload is pointless; just close the socket so
+		// the server starts the grace period straight away.
+		App.getInstance().closeConnection();
 	}
 </script>
 
 <svelte:window on:keydown={keyDown} on:beforeunload={beforeUnload} />
 
-<div class="h-full w-full bg-slate-900 text-white">
+<div class="min-h-screen bg-base-100 text-base-content">
 	<slot />
 </div>

@@ -1,23 +1,29 @@
-import type { Games } from "gameshow-lib/enums/Games";
-import type { ClientMessage, StartGameAction } from "gameshow-lib/message/ClientMessage";
-import type App from "$services/GameManager";
-import type { ServerGameEvents } from "gameshow-lib/message/ServerMessage";
+import type { AppSocket } from '$services/GameManager';
 
+/**
+ * Client-side half of a game: turns server events into store updates and
+ * gamemaster actions into emits.
+ *
+ * Which game this is, and how it is rendered, lives in the module manifest
+ * (`src/lib/games/<name>/module.ts`) rather than in a `canHandle` switch.
+ */
 export abstract class BasicGameManager {
-    public abstract readonly game: Games;
-    private manager: App;
+	protected readonly Socket: AppSocket;
 
-    public constructor (manager: App) {
-        this.manager = manager;
-    }
+	public constructor(socket: AppSocket) {
+		this.Socket = socket;
+	}
 
-    public abstract gameValueUpdated(m: ServerGameEvents): void;
+	/** Subscribe to this game's server events. Called once on connect. */
+	public abstract registerEvents(): void;
 
-    public abstract startGame(m: StartGameAction): void;
+	/** Ask the server to start this game, using the gamemaster's settings. */
+	public abstract startGameAsGamemaster(): void;
 
-    public abstract startGameAsGamemaster(): void;
-
-    protected sendMessage(m: ClientMessage): void {
-        this.manager.sendMessage(m);
-    }
+	/**
+	 * Restore this game's stores from the slice the server put in STATE_SYNC.
+	 *
+	 * Optional: a game with no mid-round state to recover can leave it out.
+	 */
+	public applySnapshot?(snapshot: unknown): void;
 }

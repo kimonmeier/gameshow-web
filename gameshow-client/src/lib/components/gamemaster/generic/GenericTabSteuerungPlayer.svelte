@@ -1,43 +1,50 @@
 <script lang="ts">
-	import GameshowButton from '$lib/components/button/GameshowButton.svelte';
 	import type { PlayerModel } from '$lib/models/Player';
 	import App from '$lib/services/GameManager';
 	import { controls } from '$lib/stores/gamemaster/PlayerStore';
-	import { ClientEvents } from 'gameshow-lib/enums/ClientEvents';
-	import { Games } from 'gameshow-lib/enums/Games';
-	import { GenericGameMasterActions } from 'gameshow-lib/message/generell/ClientMessageDetail';
+	import Icon from '@iconify/svelte';
 
 	export let player: PlayerModel;
 
 	function lockControls() {
-		App.getInstance().sendMessage({
-			type: ClientEvents.GAME_MASTER_ACTION,
-			data: {
-				game: Games.Generic,
-				action: GenericGameMasterActions.TAKE_CONTROLS,
-				playerId: player.id
-			}
-		});
+		App.getInstance().requireSocket().emit('TAKE_PLAYER_CONTROL', player.id);
 	}
 
 	function releaseControls() {
-		App.getInstance().sendMessage({
-			type: ClientEvents.GAME_MASTER_ACTION,
-			data: {
-				game: Games.Generic,
-				action: GenericGameMasterActions.GIVE_CONTROLS,
-				playerId: player.id
-			}
-		});
+		App.getInstance().requireSocket().emit('GIVE_PLAYER_CONTROL', player.id);
 	}
 
 	$: hasControl = $controls.find((x) => x == player.id) != null;
 </script>
 
-<div class="flex flex-row">
-	<div class="font-bold flex-grow">
-		{player.name}
+<div
+	class="flex items-center gap-3 rounded-box border p-2.5 transition-colors {hasControl
+		? 'border-success/35 bg-success/10'
+		: 'border-base-content/10 bg-base-100/50'}"
+>
+	<span
+		class="inline-block h-2 w-2 shrink-0 rounded-full {hasControl
+			? 'bg-success shadow-[0_0_10px_2px] shadow-success/50'
+			: 'bg-base-content/25'}"
+	/>
+	<span class="min-w-0 flex-1 truncate font-medium">{player.name}</span>
+
+	<div class="join">
+		<button
+			class="btn join-item btn-xs gap-1 normal-case {hasControl ? 'btn-ghost' : 'btn-success'}"
+			disabled={hasControl}
+			on:click={releaseControls}
+		>
+			<Icon icon="mdi:lock-open-variant-outline" width="14" />
+			Freigeben
+		</button>
+		<button
+			class="btn join-item btn-xs gap-1 normal-case {hasControl ? 'btn-error' : 'btn-ghost'}"
+			disabled={!hasControl}
+			on:click={lockControls}
+		>
+			<Icon icon="mdi:lock-outline" width="14" />
+			Sperren
+		</button>
 	</div>
-	<GameshowButton disabled={!hasControl} on:click={lockControls}>Sperren</GameshowButton>
-	<GameshowButton disabled={hasControl} on:click={releaseControls}>Freigeben</GameshowButton>
 </div>

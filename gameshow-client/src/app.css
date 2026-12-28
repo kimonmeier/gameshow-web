@@ -1,31 +1,168 @@
 @tailwind base;
-
-@layer base {
-  h1 {
-    @apply text-2xl;
-  }
-
-  h2 {
-    @apply text-xl;
-  }
-
-  h3 {
-    @apply text-lg;
-  }
-
-  html,
-  body {
-    height: 100vh;
-    font-family: 'Gameshow', Arial, Helvetica, sans-serif
-  }
-
-  @font-face {
-      font-family: 'Gameshow';
-      src: url('/fonts/MouldyCheeseRegular.ttf');
-      font-weight: normal;
-      font-style: normal;
-  }
-}
-
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+	@font-face {
+		font-family: 'Gameshow';
+		src: url('/fonts/MouldyCheeseRegular.ttf') format('truetype');
+		font-weight: normal;
+		font-style: normal;
+		font-display: swap;
+	}
+
+	html,
+	body {
+		height: 100%;
+		/* Control-panel surfaces read best in a clean UI face; the display font
+		   is opt-in via .font-display on the broadcast screens. */
+		@apply bg-base-100 text-base-content font-sans antialiased;
+	}
+
+	/* Headings inherit the show font only where a surface asks for it. */
+	.font-display h1,
+	.font-display h2,
+	.font-display h3,
+	h1.font-display,
+	h2.font-display,
+	h3.font-display {
+		font-family: theme('fontFamily.display');
+		letter-spacing: 0.01em;
+	}
+
+	::selection {
+		@apply bg-primary/40;
+	}
+
+	/* Slim scrollbars so dense gamemaster panels stay tidy. */
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: oklch(var(--p) / 0.45) transparent;
+	}
+
+	*::-webkit-scrollbar {
+		width: 0.5rem;
+		height: 0.5rem;
+	}
+
+	*::-webkit-scrollbar-thumb {
+		@apply rounded-full bg-primary/40;
+	}
+
+	*::-webkit-scrollbar-thumb:hover {
+		@apply bg-primary/60;
+	}
+}
+
+@layer components {
+	/* The dark stage the broadcast surfaces sit on. */
+	.stage {
+		@apply relative isolate overflow-hidden bg-base-100;
+	}
+
+	.stage::before {
+		content: '';
+		@apply pointer-events-none absolute inset-0 -z-10 bg-stage-mesh;
+	}
+
+	/* Frosted panel used for anything floating over the stage. */
+	.glass-panel {
+		@apply rounded-box border border-base-content/10 bg-base-200/70 shadow-xl backdrop-blur-md;
+	}
+
+	/* Section heading used across the gamemaster panels. */
+	.panel-title {
+		@apply text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55;
+	}
+
+	/* Big numeric readout (scores, countdowns). */
+	.readout {
+		@apply font-mono font-bold tabular-nums;
+	}
+}
+
+/* ---------------------------------------------------------------------------
+   Leaflet ships its own light chrome; pull it onto the dark stage so the map
+   does not glow white in the middle of a broadcast.
+   --------------------------------------------------------------------------- */
+.leaflet-container {
+	@apply bg-base-300 font-sans;
+}
+
+.leaflet-tile-pane {
+	/* Tames the bright Stamen watercolour tiles for a dark theme. */
+	filter: saturate(0.85) brightness(0.78) contrast(1.05);
+}
+
+.leaflet-control-attribution,
+.leaflet-control-zoom a {
+	@apply border-base-content/10 bg-base-200/85 text-base-content/70;
+}
+
+.leaflet-control-zoom a:hover {
+	@apply bg-base-300 text-base-content;
+}
+
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+	@apply bg-base-200 text-base-content;
+}
+
+/* ---------------------------------------------------------------------------
+   Map markers. Leaflet builds these outside Svelte, so their styling cannot be
+   component-scoped and lives here instead.
+   --------------------------------------------------------------------------- */
+.gs-marker {
+	background: transparent;
+	border: 0;
+}
+
+.gs-marker .gs-marker-wrap {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	filter: drop-shadow(0 4px 6px rgb(0 0 0 / 0.45));
+}
+
+.gs-marker .gs-marker-label {
+	position: absolute;
+	top: -0.55rem;
+	left: 50%;
+	transform: translateX(-50%);
+	padding: 0.05rem 0.4rem;
+	border-radius: 999px;
+	font-family: theme('fontFamily.sans');
+	font-size: 0.6rem;
+	font-weight: 700;
+	letter-spacing: 0.04em;
+	color: rgb(255 255 255 / 0.95);
+	white-space: nowrap;
+	box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+}
+
+/* The player's own pin sits proud of the others. */
+.gs-marker-own .gs-marker-wrap {
+	transform: scale(1.08);
+}
+
+/* Opponent pins are present but visually secondary. */
+.gs-marker-other .gs-marker-wrap {
+	opacity: 0.88;
+}
+
+/* The answer pulses once it appears, so the eye goes to it first. */
+.gs-marker-correct .gs-marker-wrap {
+	animation: gs-answer-pop 0.55s cubic-bezier(0.18, 1.4, 0.4, 1) both;
+}
+
+@keyframes gs-answer-pop {
+	0% {
+		transform: scale(0.4);
+		opacity: 0;
+	}
+	100% {
+		transform: scale(1);
+		opacity: 1;
+	}
+}

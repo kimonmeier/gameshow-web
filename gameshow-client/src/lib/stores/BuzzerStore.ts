@@ -1,63 +1,93 @@
-import type { BuzzerInfo } from "$lib/models/Buzzer";
-import { get, writable, type Readable } from "svelte/store";
-import { buzzerLastSecondSound, buzzerSecondsSound, buzzerSound, buzzerSoundPlayed } from "./AudioStore";
+import type { BuzzerInfo } from '$lib/models/Buzzer';
+import { get, writable, type Readable } from 'svelte/store';
+import {
+	buzzerLastSecondSound,
+	buzzerSecondsSound,
+	buzzerSound,
+	buzzerSoundPlayed
+} from './AudioStore';
+
+/** Seconds on the clock once someone buzzes. */
+const BUZZER_SECONDS = 5;
 
 interface BuzzerStore extends Readable<BuzzerInfo[]> {
-    clearBuzzing: () => void,
-    playerBuzzed: (playerId: string, time: number) => void;
+	clearBuzzing: () => void;
+	playerBuzzed: (playerId: string, time: number) => void;
 }
 
 function createBuzzerStore(): BuzzerStore {
-    const { subscribe, set } = writable<BuzzerInfo[]>([]);
+	const { subscribe, set } = writable<BuzzerInfo[]>([]);
 
-    const createTimeInterval = () => {
-        buzzerTimeRemaining.set(5);
+	let countdown: ReturnType<typeof setInterval> | undefined;
 
-        const intervallId = setInterval(() => {
-            const remainingTime = get(buzzerTimeRemaining);
-            if (remainingTime == null) {
-                return;
-            }
-            get(buzzerSecondsSound).stop();
-            get(buzzerLastSecondSound).stop();
-    
-            if (remainingTime >= 2) {
-                get(buzzerSecondsSound).play();
-            } else if (remainingTime == 1) {
-                get(buzzerLastSecondSound).play();
-            }
+	function stopCountdown(): void {
+		if (countdown) {
+			clearInterval(countdown);
+			countdown = undefined;
+		}
 
-            if (remainingTime == 0) {
-                clearInterval(intervallId);
-                buzzerTimeRemaining.set(null);
-                return;
-            }
+		buzzerTimeRemaining.set(null);
+	}
 
-            buzzerTimeRemaining.set(remainingTime - 1);
-        }, 1000)
-    }
+	const createTimeInterval = () => {
+		// Releasing the buzzer mid-countdown used to leave the old interval
+		// running, so a second buzz stacked another one on top of it.
+		stopCountdown();
+		buzzerTimeRemaining.set(BUZZER_SECONDS);
 
-    return {
-        subscribe,
-        clearBuzzing: () => {
-            buzzerSoundPlayed.set(false);
-            set([])
-        },
-        playerBuzzed: (playerId: string, time: number) => { 
-            let array = get({subscribe});
-            array.push({ playerId, buzzerTime: time, isLocked: false })
+		countdown = setInterval(() => {
+			const remainingTime = get(buzzerTimeRemaining);
 
-            set(array.sort(z => z.buzzerTime))
+			if (remainingTime == null) {
+				stopCountdown();
+				return;
+			}
 
-            if (get(buzzerSoundPlayed)) {
-                return;
-            }
-            buzzerSoundPlayed.set(true)
-            get(buzzerSound).play();
+			get(buzzerSecondsSound).stop();
+			get(buzzerLastSecondSound).stop();
 
-            createTimeInterval();
-        },
-    }
+			if (remainingTime >= 2) {
+				get(buzzerSecondsSound).play();
+			} else if (remainingTime == 1) {
+				get(buzzerLastSecondSound).play();
+			}
+
+			if (remainingTime == 0) {
+				stopCountdown();
+				return;
+			}
+
+			buzzerTimeRemaining.set(remainingTime - 1);
+		}, 1000);
+	};
+
+	return {
+		subscribe,
+		clearBuzzing: () => {
+			stopCountdown();
+			buzzerSoundPlayed.set(false);
+			set([]);
+		},
+		playerBuzzed: (playerId: string, time: number) => {
+			const entries = [...get({ subscribe }), { playerId, buzzerTime: time, isLocked: false }];
+
+			// Earliest buzz first. The old comparator took a single argument and
+			// returned a timestamp, so it never actually ordered anything - the
+			// leaderboard could hand the trophy to the slowest player.
+			entries.sort((a, b) => a.buzzerTime - b.buzzerTime);
+
+			set(entries);
+
+			if (get(buzzerSoundPlayed)) {
+				return;
+			}
+
+			buzzerSoundPlayed.set(true);
+			get(buzzerSound).play();
+
+			createTimeInterval();
+		}
+	};
 }
 
 export const buzzers = createBuzzerStore();

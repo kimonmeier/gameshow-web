@@ -1,250 +1,253 @@
-import { Card, MemoryIcon } from "gameshow-lib/entities/memory/Card";
-import { Games } from "gameshow-lib/enums/Games";
-import ArrayHelper from "gameshow-lib/utils/ArrayUtils";
-import { ServerEvents } from "gameshow-lib/enums/ServerEvents";
-import { ClientGameMasterAction, ClientMitgliedAction } from "gameshow-lib/message/ClientMessage";
-import { MemoryClientAction, MemoryGameMasterAction, MemoryGamePhase, StartMemoryAction } from "gameshow-lib/message/memory/ClientMessageDetails";
-import { BasicGameManager } from "../BaiscGameManager";
-import { Koordinate } from "gameshow-lib/entities/memory/Koordinate";
-import { AvailableIcons } from "../../Const";
-import { GenericGameManger } from "games/generic/GenericGameManager";
-import WebSocketConnection from "connection/WebSocketConnection";
-import PlayerManager from "core/PlayerManager";
-import { GenericActions, GenericGameMasterAudioType } from "gameshow-lib/message/generell/ServerMessageDetail";
-import { MemoryGameActions } from "gameshow-lib/message/memory/ServerMessageDetails";
-import { GamePointLayout } from "gameshow-lib/enums/GamePointLayout";
+import { BasicGameManager } from '../BaiscGameManager';
+import { MemoryCard } from 'gameshow-lib/games/memory/MemoryCard';
+import { MemoryClientToServerEvents } from 'gameshow-lib/games/memory/MemoryClientToServerEvents';
+import { MemoryServerToClientEvents } from 'gameshow-lib/games/memory/MemoryServerToClientEvents';
+import { PlayerId } from 'gameshow-lib/OpaqueTypes';
+import { MemoryIcon } from 'gameshow-lib/games/memory/MemoryIcon';
+import { Socket } from 'socket.io';
+import ArrayHelper from 'gameshow-lib/helper/ArrayHelper';
+import { GameMasterAudioType } from 'gameshow-lib/enum/GameMasterAudioType';
+import { AvailableIcons } from './AvailableIcons';
+import { MemoryCardPosition } from 'gameshow-lib/games/memory/MemoryCardPosition';
+import { MemoryCardSlot } from 'gameshow-lib/games/memory/MemoryCardSlot';
+import { MemoryPhase } from 'gameshow-lib/games/memory/MemoryPhase';
+import { AppSocket } from '../../core/App';
+import { GameContext } from '../../core/GameContext';
+
+type MemorySocket = Socket<MemoryClientToServerEvents, MemoryServerToClientEvents, {}, {}>;
+type GridLayout = { anzRows: number; anzCol: number };
+
+/** What a reconnecting client needs to redraw the board. */
+export type MemorySnapshot = {
+	layout: GridLayout;
+	roundsRemaining: number;
+	cards: {
+		position: MemoryCardPosition;
+		label: number;
+		/** Only set for cards the player is allowed to see. */
+		icon?: MemoryIcon;
+		matched: boolean;
+	}[];
+};
+
+/** Time the two mismatched cards stay visible before flipping back. */
+const CARD_REVEAL_MS = 2_000;
+/** Delay between clearing the board and moving to the pause phase. */
+const ROUND_END_MS = 10_000;
+/** Delay before the background music kicks in after the game starts. */
+const MUSIC_START_MS = 15_000;
 
 export class MemoryGameManager extends BasicGameManager {
-    public readonly game: Games = Games.Memory;
-    private readonly genericGameManager: GenericGameManger;
-    private roundsToPlay: number = 0;
-    private cards: Card[] = [];
-    private guessedCards: Card[] = [];
-    private openCard?: Card;
-    private gameInfo!: StartMemoryAction;
+	private roundsToPlay: number = 0;
+	private cards: MemoryCard[] = [];
+	private guessedCards: MemoryCard[] = [];
+	private openCard?: MemoryCard;
+	private layout?: GridLayout;
 
-    public constructor(genericGameManager: GenericGameManger, connection: WebSocketConnection, playerManager: PlayerManager) {
-        super(connection, playerManager);
-        this.genericGameManager = genericGameManager;
-    }
+	public registerSocket(socket: MemorySocket, uuid: PlayerId) {
+		const gm = this.gamemasterGuard(socket as unknown as AppSocket);
 
-    public handlePlayerInputs(m: ClientMitgliedAction, clientId: string): void {
-        if (m.game != Games.Memory) {
-            throw new Error("Unkown game");
-        }
+		socket
+			.on('START_MEMORY', gm('START_MEMORY', (layout, rounds) => this.startGame(layout, rounds)))
+			// Player-initiated: whoever holds control picks the cards.
+			.on('CLICK_CARD', (position) => this.handlePlayerClick(uuid, position))
+			.on('PLAY_NEXT_ROUND', gm('PLAY_NEXT_ROUND', () => this.playNextRound()));
+	}
 
-        switch (m.action) {
-            case MemoryClientAction.MemoryCardClicked:
-                this.handlePlayerClick(clientId, m.position);
-                break;
-        }
-    }
+	public unregisterSocket(Socket: AppSocket, uuid: PlayerId) {}
 
-    public handleGameMasterInputs(m: ClientGameMasterAction, clientId: string): void {
-        if (m.game != Games.Memory) {
-            throw new Error("Unkown game");
-        }
+	/**
+	 * Enough for a reconnecting client to redraw the board. Icons of cards
+	 * that are still face down are deliberately withheld.
+	 */
+	public getSnapshot(): MemorySnapshot | undefined {
+		if (!this.layout) {
+			return undefined;
+		}
 
-        switch (m.action) {
-            case MemoryGameMasterAction.NEXT_PHASE:
-                if (m.phase == MemoryGamePhase.PICKING) {
-                    this.cards = [];
-                    this.calculateCards();
+		const revealed = new Set<MemoryCard>([...this.guessedCards]);
+		if (this.openCard) {
+			revealed.add(this.openCard);
+		}
 
-                    this.sendMessage({
-                        type: ServerEvents.UPDATED_GAME_VALUES,
-                        data: {
-                            game: Games.Memory,
-                            action: MemoryGameActions.NEW_CARDS,
-                            cards: this.cards
-                        }
-                    });
-                }
+		return {
+			layout: this.layout,
+			roundsRemaining: this.roundsToPlay,
+			cards: this.cards.map((card, index) => ({
+				position: card.position,
+				label: index + 1,
+				icon: revealed.has(card) ? card.icon : undefined,
+				matched: this.guessedCards.includes(card),
+			})),
+		};
+	}
 
-                this.sendMessage({
-                    type: ServerEvents.UPDATED_GAME_VALUES,
-                    data: {
-                        game: Games.Memory,
-                        action: MemoryGameActions.PHASE_CHANGED,
-                        phase: m.phase
-                    }
-                });
-                break;
-        }
-    }
+	private startGame(gridLayout: GridLayout, rounds: number): void {
+		this.roundsToPlay = rounds;
+		this.layout = gridLayout;
+		this.calculateCards();
 
-    public startGame(gameInfo: StartMemoryAction): void {
-        this.gameInfo = gameInfo;
-        this.roundsToPlay = gameInfo.rounds;
-        this.calculateCards();
+		this.eventbus.dispatch({
+			event: { type: 'GAME_STARTED', payload: { gameId: this.ctx.id } },
+		});
 
-        this.sendMessage({
-            type: ServerEvents.GAME_STARTED,
-            info: {
-                points: GamePointLayout.POINTS_COUNT,
-                buzzerActive: false,
-                name: 'Memory',
-            },
-            startData: gameInfo
-        });
+		this.sendMessage('START_MEMORY', gridLayout, rounds);
+		this.sendMessage('NEW_CARDS_SELECTED', this.dealtSlots());
 
-        this.sendMessage({
-            type: ServerEvents.UPDATED_GAME_VALUES,
-            data: {
-                game: Games.Memory,
-                action: MemoryGameActions.PHASE_CHANGED,
-                phase: MemoryGamePhase.PAUSE
-            }
-        });
-        
-        setTimeout(() => {
-            this.sendMessage({
-                type: ServerEvents.UPDATED_GAME_VALUES,
-                data: {
-                    game: Games.Generic,
-                    action: GenericActions.PLAY_SOUND,
-                    sound: GenericGameMasterAudioType.GAME_MUSIC,
-                    stopOthers: true
-                }
-            })
-        }, 15_000);
-    }
+		this.clock.after(MUSIC_START_MS, () =>
+			this.sendMessage('SOUND_STARTED', GameMasterAudioType.GAME_MUSIC),
+		);
+	}
 
-    private handlePlayerClick(uuid: string, position: Koordinate): void {
-        this.sendMessage({
-            type: ServerEvents.UPDATED_GAME_VALUES,
-            data: {
-                game: Games.Memory,
-                action: MemoryGameActions.OPEN_CARD,
-                position: position,
-            }
-        });
+	private playNextRound(): void {
+		this.calculateCards();
 
-        const currentCard = this.cards.find(x => x.position.x == position.x && x.position.y == position.y)!;
-        if (!this.openCard) {
-            this.openCard = currentCard;
-            return;
-        }
+		this.sendMessage('NEW_CARDS_SELECTED', this.dealtSlots());
+		this.sendMessage('CHANGE_PHASE', MemoryPhase.PICKING);
+	}
 
-        const newlyOpenedCard = currentCard;
+	private handlePlayerClick(uuid: PlayerId, position: MemoryCardPosition): void {
+		// The client only disables the buttons; without this check anyone could
+		// emit CLICK_CARD from a console and play on their opponent's turn.
+		if (!this.players.hasControl(uuid)) {
+			return;
+		}
 
-        if (this.openCard.icon != newlyOpenedCard.icon) {
-            const lastCard = this.openCard;
-            this.openCard = undefined;
+		const currentCard = this.cards.find(
+			(x) => x.position.x == position.x && x.position.y == position.y,
+		);
 
-            this.genericGameManager.swapPlayerControls();
+		// A click on a position that holds no card, on an already-matched card,
+		// or on the card that is currently face up is a no-op rather than a crash.
+		if (!currentCard) {
+			return;
+		}
 
-            setTimeout(() => {
-                if (!lastCard) {
-                    throw new Error("Something strange happened")
-                }
+		if (this.guessedCards.includes(currentCard) || this.openCard === currentCard) {
+			return;
+		}
 
-                this.sendMessage({
-                    type: ServerEvents.UPDATED_GAME_VALUES,
-                    data: {
-                        game: Games.Memory,
-                        action: MemoryGameActions.CLOSE_CARD,
-                        position: lastCard.position,
-                    }
-                })
+		this.sendMessage('CARD_OPENED', position, currentCard.icon);
 
-                this.sendMessage({
-                    type: ServerEvents.UPDATED_GAME_VALUES,
-                    data: {
-                        game: Games.Memory,
-                        action: MemoryGameActions.CLOSE_CARD,
-                        position: newlyOpenedCard.position,
-                    }
-                })
-            }, 2_000)
-            return;
-        }
+		if (!this.openCard) {
+			this.openCard = currentCard;
+			return;
+		}
 
-        setTimeout(() => {
-            this.sendMessage({
-                type: ServerEvents.UPDATED_GAME_VALUES,
-                data: {
-                    game: Games.Memory,
-                    action: MemoryGameActions.CARDS_GUESSED,
-                    icon: currentCard.icon
-                }
-            });
-        }, 5_000);
+		const newlyOpenedCard = currentCard;
 
-        this.sendMessage({
-            type: ServerEvents.UPDATED_GAME_VALUES,
-            data: {
-                game: Games.Generic,
-                action: GenericActions.PLAY_SOUND,
-                sound: GenericGameMasterAudioType.SUCCESS_SOUND,
-                stopOthers: false
-            }
-        })
+		if (this.openCard.icon != newlyOpenedCard.icon) {
+			const lastCard = this.openCard;
+			this.openCard = undefined;
 
-        this.guessedCards.push(this.openCard, newlyOpenedCard);
+			this.eventbus.dispatch({
+				event: { type: 'SWAP_CONTROLS', payload: undefined },
+			});
 
-        this.playerManager.setGamePoints(uuid, this.playerManager.getGamePoints(uuid) + 1);
+			this.clock.after(CARD_REVEAL_MS, () => {
+				this.sendMessage('CARD_CLOSED', lastCard.position);
+				this.sendMessage('CARD_CLOSED', newlyOpenedCard.position);
+			});
+			return;
+		}
 
-        this.openCard = undefined;
+		this.sendMessage('SOUND_STARTED', GameMasterAudioType.SUCCESS_SOUND);
+		this.sendMessage(
+			'CARDS_MATCHED',
+			[this.openCard.position, newlyOpenedCard.position],
+			newlyOpenedCard.icon,
+			uuid,
+		);
 
-        if (this.guessedCards.length != this.cards.length) {
-            return;
-        }
-            
-        console.log("This round is over!");  
-        this.roundsToPlay -= 1;
+		this.guessedCards.push(this.openCard, newlyOpenedCard);
 
-        if (this.roundsToPlay == -1) {
-            this.genericGameManager.finishCurrentGameAndAnnounceWinner();
-            return;
-        }
-        
-        setTimeout(() => {
-            this.sendMessage({
-                type: ServerEvents.UPDATED_GAME_VALUES,
-                data: {
-                    game: Games.Memory,
-                    action: MemoryGameActions.PHASE_CHANGED,
-                    phase: MemoryGamePhase.PAUSE
-                }
-            });
-        }, 10_000);
-    }
+		this.eventbus.dispatch({
+			event: { type: 'PLAYER_SCORED', payload: { playerId: uuid, points: 1 } },
+		});
 
-    private calculateCards(): void {
-        this.guessedCards = [];
-        let unUsedIcon = ArrayHelper.shuffleArray(AvailableIcons);
-        let iconsUsedOnce: MemoryIcon[] = [];
+		this.openCard = undefined;
 
-        for (let indexX = 0; indexX < this.gameInfo.gridLayout.anzCol; indexX++) {
-            for (let indexY = 0; indexY < this.gameInfo.gridLayout.anzRows; indexY++) {
-                console.log("-------------------------------------------");
-                let currentIcon: MemoryIcon;
+		if (this.guessedCards.length != this.cards.length) {
+			return;
+		}
 
-                console.log("IF", iconsUsedOnce.length < this.gameInfo.gridLayout.anzCol * this.gameInfo.gridLayout.anzRows - this.cards.length);
-                if (Math.random() > 0.5 && iconsUsedOnce.length > 0 || (iconsUsedOnce.length >= this.gameInfo.gridLayout.anzCol * this.gameInfo.gridLayout.anzRows - this.cards.length)) {
-                    currentIcon = iconsUsedOnce[Math.round(Math.random() * iconsUsedOnce.length)];
-                    iconsUsedOnce = iconsUsedOnce.filter(x => x != currentIcon);console.log("IF UNUSED")
+		this.roundsToPlay -= 1;
+		this.sendMessage('ROUND_CLEARED', Math.max(this.roundsToPlay, 0));
 
-                } else {
-                    currentIcon = unUsedIcon[Math.round(Math.random() * unUsedIcon.length)]
+		if (this.roundsToPlay <= 0) {
+			this.eventbus.dispatch({
+				event: {
+					type: 'FINISH_GAME_ANNOUNCE_WINNER',
+					payload: undefined,
+				},
+			});
+			return;
+		}
 
-                    unUsedIcon = unUsedIcon.filter(x => x != currentIcon);
-                    iconsUsedOnce.push(currentIcon);
-                }
+		this.clock.after(ROUND_END_MS, () => {
+			this.sendMessage('CHANGE_PHASE', MemoryPhase.PAUSE);
+		});
+	}
 
-                console.log("X", indexX);
-                console.log("Y", indexY);
-                console.log("Icon", currentIcon);
+	/**
+	 * The board as clients may see it: positions and face-down labels, never
+	 * the icons. Those are only sent when a card is actually turned over.
+	 */
+	private dealtSlots(): MemoryCardSlot[] {
+		return this.cards.map((card, index) => ({
+			position: card.position,
+			label: index + 1,
+		}));
+	}
 
-                this.cards.push({
-                    icon: currentIcon,
-                    position: {
-                        x: indexX,
-                        y: indexY
-                    }
-                });
-            }
-        }
-    }
+	/**
+	 * Deals a fresh board: one icon per pair, every icon used exactly twice,
+	 * shuffled across the whole grid.
+	 */
+	private calculateCards(): void {
+		if (!this.layout) {
+			throw new Error('calculateCards called before the grid layout was set');
+		}
+
+		const { anzRows, anzCol } = this.layout;
+		const totalCards = anzRows * anzCol;
+
+		if (totalCards <= 0 || totalCards % 2 !== 0) {
+			throw new Error(
+				`A memory grid needs an even number of cards, got ${anzCol}x${anzRows}=${totalCards}`,
+			);
+		}
+
+		const pairCount = totalCards / 2;
+
+		if (pairCount > AvailableIcons.length) {
+			throw new Error(
+				`Grid needs ${pairCount} distinct icons but only ${AvailableIcons.length} are available`,
+			);
+		}
+
+		// shuffleArray mutates, so hand it a copy - AvailableIcons is a module-level const.
+		const chosenIcons: MemoryIcon[] = ArrayHelper.shuffleArray([...AvailableIcons]).slice(
+			0,
+			pairCount,
+		);
+
+		const deck: MemoryIcon[] = ArrayHelper.shuffleArray(
+			chosenIcons.flatMap((icon) => [icon, icon]),
+		);
+
+		const positions: MemoryCardPosition[] = [];
+		for (let x = 0; x < anzCol; x++) {
+			for (let y = 0; y < anzRows; y++) {
+				positions.push({ x, y });
+			}
+		}
+
+		this.cards = positions.map((position, index) => ({
+			icon: deck[index],
+			position,
+		}));
+		this.guessedCards = [];
+		this.openCard = undefined;
+	}
 }

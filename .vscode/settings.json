@@ -1,0 +1,4 @@
+{
+	"deno.enable": false,
+	"lmstudioCode.minContextLength": 65536
+}

@@ -1,42 +1,43 @@
 <script lang="ts">
 	import type { ComponentType } from 'svelte';
 	import type { PlayerModel } from '$models/Player';
-	import { currentGameState, type GameStateStore } from '$lib/stores/GameStore';
-	import { GamePointLayout } from 'gameshow-lib/enums/GamePointLayout';
+	import { currentGameState } from '$lib/stores/GameStore';
 	import MaxScoreEntry from '../scores/MaxScoreEntry.svelte';
 	import CountScoreEntry from '../scores/CountScoreEntry.svelte';
 	import type { GameScreenInfo } from '$lib/models/Game';
-	import { ScreenTypes } from 'gameshow-lib/enums/ScreenTypes';
+	import { ShowScreen } from 'gameshow-lib/enum/ShowScreen';
+	import { GameLayout } from 'gameshow-lib/enum/GameLayout';
 
 	export let player: PlayerModel;
 
 	function getScoreElement(game: GameScreenInfo): ComponentType | null {
-		if (game.type != ScreenTypes.INGAME) {
+		if (game.type != ShowScreen.INGAME) {
 			return null;
 		}
 
-		if (!game.gameInfo) {
-			return null;
-		}
-
-		switch (game.gameInfo.points) {
-			case GamePointLayout.POINTS_COUNT:
+		switch (game.pointLayout) {
+			case GameLayout.POINTS_COUNT:
 				return CountScoreEntry;
-			case GamePointLayout.POINTS_MAX:
+			case GameLayout.POINTS_MAX:
 				return MaxScoreEntry;
-			case GamePointLayout.NO_POINTS:
+			case GameLayout.NO_POINTS:
 			default:
 				return null;
 		}
 	}
 
-	$: currentScoreTye = getScoreElement($currentGameState);
+	function getMaxPoints(game: GameScreenInfo): number {
+		return game.type == ShowScreen.INGAME ? game.maxPoints : 0;
+	}
+
+	$: currentScoreType = getScoreElement($currentGameState);
+	$: maxPoints = getMaxPoints($currentGameState);
 </script>
 
-<div class="py-3 px-5 flex justify-center items-center text-3xl">
-	{#if currentScoreTye}
-		<svelte:component this={currentScoreTye} playerid={player.id} />
-	{:else}
-		{player.name}
-	{/if}
-</div>
+<!-- The player's name is drawn by the card itself; this slot is score-only, so
+     it renders nothing outside a game rather than repeating the name. -->
+{#if currentScoreType}
+	<div class="flex shrink-0 items-center">
+		<svelte:component this={currentScoreType} playerid={player.id} {maxPoints} />
+	</div>
+{/if}

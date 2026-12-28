@@ -1,99 +1,119 @@
-import type { PlayerModel } from "$models/Player";
-import type { PointsModel } from "$models/Points";
-import { writable, type Readable } from "svelte/store";
-import { gameWinner } from "../GameStore";
+import type { PlayerModel } from '$models/Player';
+import type { PointsModel } from '$models/Points';
+import { writable, type Readable } from 'svelte/store';
 
 interface PlayerStore extends Readable<PlayerModel[]> {
-    addPlayer: (player: PlayerModel) => void;
-    removePlayer: (playerId: string) => void;
-    reset: () => void;
+	addPlayer: (player: PlayerModel) => void;
+	removePlayer: (playerId: string) => void;
+	/** Replace the whole roster, e.g. from a STATE_SYNC snapshot. */
+	replaceAll: (players: PlayerModel[]) => void;
+	reset: () => void;
 }
 
 interface PointStore extends Readable<PointsModel[]> {
-    addPlayer: (playerId: string) => void;
-    removePlayer: (playerId: string) => void;
-    reset: () => void;
-    updatePoints: (playerId: string, showPoints: number | null, gamePoints: number | null) => void;
+	addPlayer: (playerId: string) => void;
+	removePlayer: (playerId: string) => void;
+	reset: () => void;
+	updatePoints: (playerId: string, showPoints: number | null, gamePoints: number | null) => void;
 }
 
 interface ControlStore extends Readable<string[]> {
-    giveControl: (playerId: string) => void;
-    removeControl: (playerId: string) => void;
-    reset: () => void;
+	giveControl: (playerId: string) => void;
+	removeControl: (playerId: string) => void;
+	reset: () => void;
 }
 
-
 function createPlayerStore(): PlayerStore {
-    const { subscribe, set, update } = writable<PlayerModel[]>([]);
+	const { subscribe, set, update } = writable<PlayerModel[]>([]);
 
-    return {
-        subscribe,
-        addPlayer: (player: PlayerModel) => {
-            update(x => { x.push(player); return x; });
-            gamePoints.addPlayer(player.id);
-        },
-        removePlayer: (playerId: string) => {
-            update(x => x.filter(x => x.id != playerId));
-            gamePoints.removePlayer(playerId);
-        },
-        reset: () => set([])
-    };
+	return {
+		subscribe,
+		addPlayer: (player: PlayerModel) => {
+			let isNew = false;
+
+			update((x) => {
+				if (x.some((entry) => entry.id == player.id)) {
+					return x;
+				}
+				isNew = true;
+				return [...x, player];
+			});
+
+			if (isNew) {
+				gamePoints.addPlayer(player.id);
+			}
+		},
+		removePlayer: (playerId: string) => {
+			update((x) => x.filter((x) => x.id != playerId));
+			gamePoints.removePlayer(playerId);
+		},
+		replaceAll: (players: PlayerModel[]) => {
+			set([...players]);
+			gamePoints.reset();
+			players.forEach((entry) => gamePoints.addPlayer(entry.id));
+		},
+		reset: () => set([])
+	};
 }
 
 function createPointStore(): PointStore {
-    const { subscribe, set, update } = writable<PointsModel[]>([]);
+	const { subscribe, set, update } = writable<PointsModel[]>([]);
 
-    return {
-        subscribe,
-        addPlayer: (playerId: string) => {
-            update(x => {
-                x.push({
-                    playerId,
-                    gamePoints: 0,
-                    showPoints: 0,
-                    subGamePoints: 0
-                });
+	return {
+		subscribe,
+		addPlayer: (playerId: string) => {
+			update((x) => {
+				x.push({
+					playerId,
+					gamePoints: 0,
+					showPoints: 0,
+					subGamePoints: 0
+				});
 
-                return x;
-            });
-        },
-        removePlayer: (playerId: string) => update(x => x.filter(x => x.playerId != playerId)),
-        reset: () => set([]),
-        updatePoints: (playerId: string, showPoints: number | null, gamePoints: number | null) => {
-            update(x => {
-                const currentEntry = x.find(x => x.playerId == playerId)!;
+				return x;
+			});
+		},
+		removePlayer: (playerId: string) => update((x) => x.filter((x) => x.playerId != playerId)),
+		reset: () => set([]),
+		updatePoints: (playerId: string, showPoints: number | null, gamePoints: number | null) => {
+			update((x) => {
+				const currentEntry = x.find((entry) => entry.playerId == playerId);
 
-                if (showPoints) {
-                    currentEntry.showPoints = showPoints;
-                }
+				if (!currentEntry) {
+					return x;
+				}
 
-                if (gamePoints) {
-                    currentEntry.gamePoints = gamePoints;
-                }
+				if (showPoints != null) {
+					currentEntry.showPoints = showPoints;
+				}
 
-                return x;
-            });
-        }
-    };
+				if (gamePoints != null) {
+					currentEntry.gamePoints = gamePoints;
+				}
+
+				return x;
+			});
+		}
+	};
 }
 
 function createControlStore(): ControlStore {
-    const { subscribe, set, update } = writable<string[]>([]);
+	const { subscribe, set, update } = writable<string[]>([]);
 
-    return {
-        subscribe,
-        giveControl: (playerId: string) => {
-            update(x => {
-                x.push(playerId);
+	return {
+		subscribe,
+		giveControl: (playerId: string) => {
+			update((x) => {
+				x.push(playerId);
 
-                return x;
-            })
-        },
-        removeControl: (playerId: string) => {
-            update(x => x.filter(id => id != playerId))
-        },
-        reset: () => set([])
-    }
+				return x;
+			});
+		},
+		removeControl: (playerId: string) => {
+			update((x) => x.filter((id) => id != playerId));
+		},
+		reset: () => set([])
+	};
 }
 
 export const player = createPlayerStore();

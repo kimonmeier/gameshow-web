@@ -1,7 +1,9 @@
 <script lang="ts">
-
-    export let isFilled: boolean = false;
+	export let isFilled: boolean = false;
 </script>
 
-<div class="rounded-full w-10 aspect-square m-auto {isFilled ? "bg-emerald-600" : "bg-violet-700"}">
-</div>
+<span
+	class="inline-block h-3.5 w-3.5 rounded-full transition-all duration-300 {isFilled
+		? 'bg-success shadow-[0_0_10px_1px] shadow-success/60'
+		: 'bg-base-content/15'}"
+/>
