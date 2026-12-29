@@ -51,7 +51,7 @@ Die Datei zieht der Gamemaster in die «Bibliothek». Der Server prüft die Unte
 
 In `regeln.md` gelten Sätze in `{…}` nur im Team. `{das andere Team // die andere Person}` wählt je nach Aufstellung den passenden Text, `[toWin|Punkt|Punkte]` setzt eine Einstellung ein.
 
-Was `view()` im Serverteil zurückgibt, ist alles, was Spieler und Bühne erfahren. Lösungen gehören nie in `client/` oder `assets/`.
+Was `view()` im Serverteil zurückgibt, ist alles, was Spieler und Bühne erfahren. Lösungen gehören nie in `client/` oder `assets/`. Bis auf die eigenen Eingaben sehen Spieler und Bühne immer dasselbe, `games/werte.test.ts` prüft das.
 
 ## Veröffentlichen
 

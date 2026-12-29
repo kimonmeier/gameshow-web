@@ -55,6 +55,32 @@ describe.each(folders)('Werte von %s', (folder) => {
 	});
 });
 
+/** Was nur der eigenen Eingabe dient. Alles andere sehen Bühne und Spieler gleich. */
+const INPUT = ['mine', 'middle', 'markers'];
+
+describe.each(folders)('Das Bild von %s', (folder) => {
+	it('ist für Bühne, Spieler und Bank dasselbe, bis auf die Eingaben', async () => {
+		const table = await start(folder);
+		const same = () => {
+			const shared = (view: object) =>
+				Object.fromEntries(Object.entries(view).filter(([key]) => !INPUT.includes(key)));
+			for (const id of table.ids) expect(shared(table.player(id))).toEqual(shared(table.stage()));
+			expect(table.full('gamemaster').desk!.picture).toEqual(table.stage());
+		};
+		same();
+		table.advance(4_000);
+		same();
+		table.buzz(table.a);
+		same();
+		table.gm('JUDGE', false);
+		table.advance(300);
+		same();
+		table.advance(200_000);
+		// Ab hier gibt es keine Eingaben mehr.
+		for (const id of table.ids) expect(table.player(id)).toEqual(table.stage());
+	});
+});
+
 describe('Korrigieren', () => {
 	it('verschiebt einen falschen Marker, bevor ausgewertet wird', async () => {
 		const table = await start('kartenkunde');
