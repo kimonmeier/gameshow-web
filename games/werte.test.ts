@@ -108,8 +108,10 @@ describe('Korrigieren', () => {
 			question: { ...question, answer: 50 },
 			guesses: { [table.a]: 10, [table.b]: 49 },
 		});
-		table.gm('REVEAL');
-		table.advance(4_000);
+		table.gm('CLOSE');
+		table.gm('SHOW', table.a);
+		table.gm('SHOW', table.b);
+		table.gm('ANSWER');
 		expect(table.points()).toEqual([0, 1]);
 	});
 
