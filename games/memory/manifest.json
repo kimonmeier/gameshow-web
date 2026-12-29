@@ -1,7 +1,7 @@
 {
 	"id": "memory",
 	"name": "Memory",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"description": "Finde die Paare.",
 	"apiVersion": 1
 }
