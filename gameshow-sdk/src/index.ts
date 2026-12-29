@@ -172,6 +172,11 @@ export interface ServerGame<S = any> {
 	 * Zahl `toWin`, zeigt das Bild bei jedem Team so viele Felder für die Punkte zum Sieg.
 	 */
 	settings: Field[];
+	/**
+	 * Prüft vollständige Einstellungen auf Fehler, die das Formular nicht kennt, etwa eine
+	 * Rechnung, die nicht aufgeht. Solange ein Text zurückkommt, startet das Spiel nicht.
+	 */
+	check?(settings: S): string[];
 	messages: Record<string, MessageRule>;
 	create(ctx: GameContext, settings: S, saved?: any): GameInstance;
 }

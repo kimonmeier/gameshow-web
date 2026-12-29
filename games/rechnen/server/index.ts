@@ -1,4 +1,3 @@
-import { randomInt } from 'node:crypto';
 import type { PlayerId, ServerGame, TeamId } from 'gameshow-sdk';
 import {
 	choice,
@@ -12,30 +11,21 @@ import {
 	value,
 } from 'gameshow-sdk/values';
 import { z } from 'zod';
-import {
-	OPS,
-	SIGNS,
-	calculate,
-	createTask,
-	fits,
-	format,
-	parse,
-	type Level,
-	type Op,
-	type Task,
-} from '../task';
+import { OPS, SIGNS, calculate, fits, format, parse, type Op, type Task } from '../task';
+import tasks from './tasks.json';
 
 interface Settings {
-	level: 'rising' | '1' | '2' | '3';
+	tasks: { task: string }[];
 	seconds: number;
 	toWin: number;
 }
 export type Draft = (Op | null)[];
+export type Step = 'waiting' | 'open' | 'closed' | 'buzzed' | 'checking' | 'solved';
 export interface View {
 	task: Pick<Task, 'numbers' | 'groups' | 'target'> | null;
 	number: number;
-	step: 'waiting' | 'open' | 'buzzed' | 'solved';
-	/** Die eigenen Zeichen. Bei allen anderen leer, bis jemand buzzert. */
+	step: Step;
+	/** Die eigenen Zeichen beim Eintippen. Bei allen anderen leer. */
 	mine: Draft;
 	/** Entwürfe aller, nur beim Gamemaster. */
 	drafts: { player: PlayerId; ops: Draft }[] | null;
@@ -49,24 +39,16 @@ export interface View {
 	solution: Op[] | null;
 	winner: TeamId | null;
 	toWin: number;
+	left: number;
 }
+
+/** So lange rechnet das Bild nach. So lang ist auch der Trommelwirbel. */
+const CHECK_MS = 1_250;
 
 export default {
 	apiVersion: 1,
 	teamSizes: [1, 2],
 	settings: [
-		{
-			key: 'level',
-			label: 'Schwierigkeit',
-			type: 'select',
-			default: 'rising',
-			options: [
-				{ value: 'rising', label: 'wird schwerer' },
-				{ value: '1', label: 'leicht: nur Plus und Minus' },
-				{ value: '2', label: 'mittel: alle Zeichen, drei Zahlen' },
-				{ value: '3', label: 'schwer: alle Zeichen, vier Zahlen' },
-			],
-		},
 		{
 			key: 'seconds',
 			label: 'Zeit pro Rechnung',
@@ -77,7 +59,25 @@ export default {
 			max: 300,
 		},
 		{ key: 'toWin', label: 'Punkte zum Sieg', type: 'number', default: 7, min: 1, max: 20 },
+		{
+			key: 'tasks',
+			label: 'Rechnungen',
+			help: 'Nur diese kommen dran, von oben nach unten. Das Ergebnis rechnet die App aus, es muss eine ganze Zahl sein.',
+			type: 'list',
+			min: 1,
+			default: tasks,
+			fields: [{ key: 'task', label: 'Rechnung', type: 'text', placeholder: '(9 × 8) + 6' }],
+		},
 	],
+	check: ({ tasks }) =>
+		tasks.flatMap(({ task }, at) => {
+			try {
+				parse(task);
+				return [];
+			} catch (error) {
+				return `Rechnung ${at + 1}, «${task}»: ${(error as Error).message}`;
+			}
+		}),
 	messages: {
 		NEXT: { from: 'gamemaster', schema: z.undefined() },
 		CHECK: { from: 'gamemaster', schema: z.undefined() },
@@ -89,7 +89,7 @@ export default {
 		const drafts = new Map<PlayerId, Draft>();
 		let task: Task | null = null;
 		let number = saved?.number ?? 0;
-		let step: View['step'] = 'waiting';
+		let step: Step = 'waiting';
 		let answering: PlayerId | null = null;
 		let winner: TeamId | null = null;
 		let stopClock = () => {};
@@ -102,25 +102,18 @@ export default {
 			return !!task && complete(ops) && fits(task, ops);
 		};
 
-		/** Zwei leichte zum Warmwerden, dann drei mittlere, danach schwer. */
-		const level = (): Level =>
-			settings.level === 'rising'
-				? number <= 2
-					? 1
-					: number <= 5
-						? 2
-						: 3
-				: (Number(settings.level) as Level);
-
 		function next() {
+			const drawn = ctx.draw<{ task: string }>('tasks');
+			if (!drawn) return ctx.finish();
 			number += 1;
-			task = createTask(level(), randomInt);
+			task = parse(drawn.task);
 			drafts.clear();
 			answering = null;
 			winner = null;
 			step = 'open';
+			ctx.sound('question');
 			ctx.round.open({ mute: 'opponents' });
-			stopClock = ctx.clock.countdown(settings.seconds * 1000, () => end(null));
+			stopClock = ctx.clock.countdown(settings.seconds * 1000, close);
 			ctx.buzzer.open(
 				(id) => {
 					stopClock();
@@ -132,17 +125,29 @@ export default {
 			);
 		}
 
+		/** Die Zeit ist um. Die Lösung zeigt der Gamemaster. */
+		function close() {
+			step = 'closed';
+			ctx.buzzer.close();
+			ctx.round.close();
+		}
+
 		function check() {
-			if (step !== 'buzzed' || !answering) return;
-			const own = ctx.teams.of(answering).id;
-			ctx.sound(right() ? 'right' : 'wrong');
-			end(right() ? own : ctx.teams.other(own).id);
+			if (step !== 'buzzed') return;
+			step = 'checking';
+			ctx.round.close(answering && right() ? [answering] : []);
+			ctx.sound('suspense');
+			ctx.clock.after(CHECK_MS, () => {
+				const own = ctx.teams.of(answering!).id;
+				ctx.sound(right() ? 'right' : 'wrong');
+				end(right() ? own : ctx.teams.other(own).id);
+			});
 		}
 
 		function end(team: TeamId | null) {
 			stopClock();
 			ctx.buzzer.close();
-			ctx.round.close(answering && right() ? [answering] : []);
+			ctx.round.close();
 			step = 'solved';
 			winner = team;
 			if (!team) return;
@@ -154,7 +159,10 @@ export default {
 			onMessage(type, payload, player) {
 				if (type === 'NEXT' && (step === 'waiting' || step === 'solved')) next();
 				if (type === 'CHECK') check();
-				if (type === 'SKIP' && step === 'open') end(null);
+				if (type === 'SKIP' && (step === 'open' || step === 'closed')) {
+					ctx.sound('reveal');
+					end(null);
+				}
 				if (type === 'FILL' && player && step === 'open') {
 					const ops = payload as Draft;
 					if (ops.length === task?.solution.length) drafts.set(player, ops);
@@ -175,7 +183,7 @@ export default {
 					task: task && { numbers: task.numbers, groups: task.groups, target: task.target },
 					number,
 					step,
-					mine: viewer.role === 'player' ? draftOf(viewer.id) : empty(),
+					mine: viewer.role === 'player' && step === 'open' ? draftOf(viewer.id) : empty(),
 					drafts: master ? [...drafts].map(([player, ops]) => ({ player, ops })) : null,
 					answering,
 					answer,
@@ -184,10 +192,11 @@ export default {
 					solution: task && (step === 'solved' || master) ? task.solution : null,
 					winner,
 					toWin: settings.toWin,
+					left: ctx.remaining('tasks'),
 				};
 			},
 			// Eine angefangene Rechnung kommt nach einem Neustart neu.
-			save: () => ({ number: step === 'open' || step === 'buzzed' ? number - 1 : number }),
+			save: () => ({ number: step === 'waiting' || step === 'solved' ? number : number - 1 }),
 			values: () => ({
 				task: value(
 					'Rechnung mit Lösung',
@@ -211,7 +220,9 @@ export default {
 					choice({
 						waiting: 'noch keine Rechnung',
 						open: 'Zeichen einsetzen',
+						closed: 'die Zeit ist um',
 						buzzed: 'jemand hat gebuzzert',
+						checking: 'es wird nachgerechnet',
 						solved: 'nachgerechnet',
 					}),
 					() => step,
