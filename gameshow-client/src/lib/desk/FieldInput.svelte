@@ -81,6 +81,13 @@
 					<option value={option.value}>{option.label}</option>
 				{/each}
 			</select>
+		{:else if field.long}
+			<textarea
+				{value}
+				rows="6"
+				placeholder={field.placeholder}
+				onchange={(e) => onchange(e.currentTarget.value)}
+			></textarea>
 		{:else}
 			<input {value} placeholder={field.placeholder} onchange={(e) => onchange(e.currentTarget.value)} />
 		{/if}
@@ -96,6 +103,14 @@
 		display: flex;
 		align-items: center;
 		gap: 0.6rem;
+	}
+	label:has(textarea) {
+		grid-column: 1 / -1;
+	}
+	textarea {
+		width: 100%;
+		resize: vertical;
+		line-height: 1.5;
 	}
 	.thumb {
 		display: grid;
