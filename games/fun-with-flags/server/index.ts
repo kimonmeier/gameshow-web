@@ -1,5 +1,16 @@
 import { randomInt } from 'node:crypto';
 import type { PlayerId, ServerGame, TeamId } from 'gameshow-sdk';
+import {
+	bool,
+	choice,
+	int,
+	list,
+	orNone,
+	player,
+	playerValue,
+	setValue,
+	value,
+} from 'gameshow-sdk/values';
 import { z } from 'zod';
 
 interface Country {
@@ -94,15 +105,17 @@ export default {
 	create(ctx, settings, saved?: Saved) {
 		const countries: Country[] = JSON.parse(ctx.secretText('laender.json'));
 		const byCode = new Map(countries.map((country) => [country.code, country]));
-		const pool = countries.filter(
-			({ continent }) => settings.continent === 'all' || continent === settings.continent,
-		);
-		const total = Math.min(settings.questions, pool.length);
+		const pool = () =>
+			countries.filter(
+				({ continent }) => settings.continent === 'all' || continent === settings.continent,
+			);
+		const total = () => Math.min(settings.questions, pool().length);
 		const asked = new Set(saved?.asked);
 		const picks = new Map<PlayerId, number>();
 		let number = saved?.number ?? 0;
 		let mode: View['mode'] = 'waiting';
 		let country: Country | undefined;
+		let choices: Country[] = [];
 		let flags: string[] = [];
 		let correct = 0;
 		let open = false;
@@ -112,8 +125,13 @@ export default {
 		// Zufallsadressen: Aus „ci.svg“ könnte sonst jeder die Lösung ablesen.
 		const flagOf = ({ code }: Country) => ctx.secretAsset(`flaggen/${code}.svg`);
 
+		function offer(next: Country[]) {
+			choices = next;
+			flags = choices.map(flagOf);
+		}
+
 		function drawCountry(): Country {
-			const fresh = pool.filter(({ code }) => !asked.has(code));
+			const fresh = pool().filter(({ code }) => !asked.has(code));
 			const from = fresh.length ? fresh : countries.filter(({ code }) => !asked.has(code));
 			const drawn = from[randomInt(from.length)];
 			asked.add(drawn.code);
@@ -138,9 +156,9 @@ export default {
 			number += 1;
 			picks.clear();
 			correct = randomInt(CHOICES);
-			const choices = wrongOnes(country);
-			choices.splice(correct, 0, country);
-			flags = choices.map(flagOf);
+			const mixed = wrongOnes(country);
+			mixed.splice(correct, 0, country);
+			offer(mixed);
 			mode = 'question';
 			open = true;
 			ctx.round.open({ mute: 'everyone' });
@@ -150,7 +168,7 @@ export default {
 		/** Gleichstand nach der letzten Frage: Eine Flagge, wer sie kennt, buzzert. */
 		function duel() {
 			country = drawCountry();
-			flags = [flagOf(country)];
+			offer([country]);
 			mode = 'duel';
 			open = true;
 			answering = null;
@@ -171,7 +189,7 @@ export default {
 			ctx.sound('reveal');
 
 			const [a, b] = ctx.teams.all().map(({ id }) => ctx.teams.points(id));
-			if (number >= total && a !== b) ctx.finish();
+			if (number >= total() && a !== b) ctx.finish();
 		}
 
 		const everyonePicked = () => {
@@ -182,7 +200,7 @@ export default {
 		return {
 			onMessage(type, payload, player) {
 				if (type === 'NEXT' && !open) {
-					if (number >= total) duel();
+					if (number >= total()) duel();
 					else ask();
 				}
 				if (type === 'PICK' && player && open && mode === 'question' && !picks.has(player)) {
@@ -212,7 +230,7 @@ export default {
 				return {
 					mode,
 					number,
-					total,
+					total: total(),
 					country: country && (mode !== 'duel' || knows) ? country.name : null,
 					flags,
 					open,
@@ -228,6 +246,56 @@ export default {
 				number: open && mode === 'question' ? number - 1 : number,
 				asked: [...asked],
 			}),
+			values: () => {
+				const names = choice(Object.fromEntries(countries.map(({ code, name }) => [code, name])));
+				return {
+					mode: value(
+						'Abschnitt',
+						choice({ waiting: 'noch keine Frage', question: 'Frage', duel: 'Buzzerfrage' }),
+						() => mode,
+						(next) => (mode = next),
+					),
+					number: value(
+						'Nummer der Frage',
+						int(),
+						() => number,
+						(next) => (number = next),
+					),
+					country: value(
+						'Gesuchtes Land',
+						orNone(names),
+						() => country?.code ?? null,
+						(next) => (country = next ? byCode.get(next) : undefined),
+					),
+					choices: value(
+						'Gezeigte Flaggen',
+						list(names),
+						() => choices.map(({ code }) => code),
+						(next) => offer(next.map((code) => byCode.get(code)!)),
+					),
+					correct: value(
+						'Richtige Flagge',
+						int(0, CHOICES - 1),
+						() => correct,
+						(next) => (correct = next),
+						'Zählt ab 0, oben links beginnt es.',
+					),
+					picks: playerValue('Gewählte Flagge', int(0, CHOICES - 1), picks, 'Zählt ab 0.'),
+					open: value(
+						'Es wird geraten',
+						bool,
+						() => open,
+						(next) => (open = next),
+					),
+					asked: setValue('Schon gefragt', names, asked),
+					answering: value(
+						'Antwortet gerade',
+						orNone(player),
+						() => answering,
+						(next) => (answering = next),
+					),
+				};
+			},
 		};
 	},
 } satisfies ServerGame<Settings>;

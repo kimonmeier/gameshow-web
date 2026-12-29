@@ -26,6 +26,9 @@ export interface Clock {
 	/** Milliseconds a pending timer has left. Stands still while paused. */
 	remaining(handle: TimerHandle): number;
 
+	/** Change how long a pending timer still has. */
+	setRemaining(handle: TimerHandle, ms: number): void;
+
 	readonly isPaused: boolean;
 	pause(): void;
 	resume(): void;
@@ -116,6 +119,16 @@ export class ShowClock implements Clock {
 		return this.paused ? entry.remaining : Math.max(entry.firesAt - this.now(), 0);
 	}
 
+	public setRemaining(handle: TimerHandle, ms: number): void {
+		const entry = this.timers.get(handle);
+		if (!entry) return;
+		entry.remaining = ms;
+		if (this.paused) return;
+		clearTimeout(entry.timeout);
+		entry.firesAt = this.now() + ms;
+		entry.timeout = setTimeout(() => this.fire(handle), ms);
+	}
+
 	public get isPaused(): boolean {
 		return this.paused;
 	}
@@ -190,6 +203,11 @@ export class FakeClock implements Clock {
 
 	public remaining(handle: TimerHandle): number {
 		return Math.max((this.timers.get(handle)?.firesAt ?? this.current) - this.current, 0);
+	}
+
+	public setRemaining(handle: TimerHandle, ms: number): void {
+		const entry = this.timers.get(handle);
+		if (entry) entry.firesAt = this.current + ms;
 	}
 
 	public isPaused = false;

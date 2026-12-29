@@ -1,4 +1,5 @@
 import type { PlayerId, ServerGame, TeamId } from 'gameshow-sdk';
+import { bool, int, list, object, orNone, player, team, text, value } from 'gameshow-sdk/values';
 import { z } from 'zod';
 import events from './events.json';
 
@@ -66,7 +67,7 @@ export default {
 		PLACE: { from: 'control', schema: z.number().int().min(0).max(60) },
 	},
 
-	create(ctx, { seconds, startCards, toWin }, saved?: { row: Event[]; team: TeamId | null }) {
+	create(ctx, settings, saved?: { row: Event[]; team: TeamId | null }) {
 		let row: Event[] = saved?.row ?? [];
 		let card: Event | null = null;
 		let hover: number | null = null;
@@ -88,8 +89,8 @@ export default {
 		/** Räumt den letzten Zug ab und gibt weiter. */
 		function settle() {
 			if (!placed) return;
-			if (placed.correct) add(card!);
-			else row = [];
+			if (!placed.correct) row = [];
+			else if (card) add(card);
 			ctx.turn.next();
 			placed = null;
 			card = null;
@@ -97,7 +98,7 @@ export default {
 
 		function next() {
 			settle();
-			while (row.length < startCards) {
+			while (row.length < settings.startCards) {
 				const event = ctx.draw<Event>('events');
 				if (!event) return ctx.finish();
 				add(event);
@@ -109,7 +110,7 @@ export default {
 			winner = null;
 			open = true;
 			ctx.round.open({ mute: 'opponents' });
-			stopClock = ctx.clock.countdown(seconds * 1000, () => place(null));
+			stopClock = ctx.clock.countdown(settings.seconds * 1000, () => place(null));
 		}
 
 		/** `null`: Die Zeit ist um, das zählt als Fehler. */
@@ -132,7 +133,7 @@ export default {
 
 			winner = ctx.teams.other(teamOnTurn()).id;
 			ctx.teams.addPoints(winner, 1);
-			if (ctx.teams.points(winner) >= toWin) ctx.finish(winner);
+			if (ctx.teams.points(winner) >= settings.toWin) ctx.finish(winner);
 		}
 
 		return {
@@ -158,17 +159,66 @@ export default {
 				placed,
 				open,
 				winner,
-				toWin,
+				toWin: settings.toWin,
 				left: ctx.remaining('events'),
 			}),
 			save: () => {
 				const team = teamOnTurn();
 				return placed
 					? {
-							row: placed.correct ? [...row, card!].sort((a, b) => a.year - b.year) : [],
+							row: placed.correct && card ? [...row, card].sort((a, b) => a.year - b.year) : [],
 							team: ctx.teams.other(team).id,
 						}
 					: { row, team };
+			},
+			values: () => {
+				const event = object({ title: ['Ereignis', text], year: ['Jahr', int(-5000, 2100)] });
+				return {
+					row: value(
+						'Gelegte Karten',
+						list(event),
+						() => row,
+						(next) => (row = next.sort((a, b) => a.year - b.year)),
+						'Sortiert sich von selbst nach dem Jahr.',
+					),
+					card: value(
+						'Neue Karte',
+						orNone(event),
+						() => card,
+						(next) => (card = next),
+					),
+					hover: value(
+						'Schwebt über Lücke',
+						orNone(int(0, 60)),
+						() => hover,
+						(next) => (hover = next),
+						'Zählt ab 0, ganz links beginnt es.',
+					),
+					placed: value(
+						'Abgelegt',
+						orNone(
+							object({
+								gap: ['Lücke', int(0, 60)],
+								correct: ['Richtig', bool],
+								by: ['Von', orNone(player)],
+							}),
+						),
+						() => placed,
+						(next) => (placed = next),
+					),
+					open: value(
+						'Es wird gelegt',
+						bool,
+						() => open,
+						(next) => (open = next),
+					),
+					winner: value(
+						'Punkt für',
+						orNone(team),
+						() => winner,
+						(next) => (winner = next),
+					),
+				};
 			},
 		};
 	},

@@ -15,7 +15,7 @@ function fakeLibrary(
 	const used: Record<string, unknown[]> = {};
 	const installed = {
 		package: {
-			manifest: { id: 'spiel', name: 'Testspiel', version: '1.0.0', highlights: [], files: {} },
+			manifest: { id: 'spiel', name: 'Testspiel', version: '1.0.0', files: {} },
 			hash: 'hash',
 		},
 		server: game,
@@ -49,6 +49,9 @@ function fakeLibrary(
 		},
 		markUsed: (_id: string, list: string, item: unknown) => {
 			(used[list] ??= []).push(item);
+		},
+		setUsed: (_id: string, list: string, flags: boolean[]) => {
+			used[list] = (read().settings[list] as unknown[]).filter((_, at) => flags[at]);
 		},
 		readSecret: (_game: unknown, path: string) => {
 			const text = files[path] ?? files[path.replace(/^secret\//, '')];
@@ -125,6 +128,25 @@ export function playtest(
 		over: () => view('stage').game?.over ?? null,
 		turn: () => view('stage').turn,
 		fault: () => view('gamemaster').desk!.fault,
+		/** Alle Werte der Experten-Optionen als `{ gruppe: { wert: … } }`. */
+		values: (): Record<string, Record<string, any>> =>
+			Object.fromEntries(
+				show.expert
+					.read()
+					.map(({ id, values }) => [id, Object.fromEntries(values.map((v) => [v.key, v.value]))]),
+			),
+		/** Ändert Werte wie der Gamemaster in den Experten-Optionen. */
+		set: (group: string, changes: Record<string, unknown>) => {
+			const now = show.expert.read().find(({ id }) => id === group)!;
+			show.expert.change(
+				Object.entries(changes).map(([key, value]) => ({
+					group,
+					key,
+					before: now.values.find((entry) => entry.key === key)?.value,
+					value,
+				})),
+			);
+		},
 		drop: (id: PlayerId) => show.drop(id),
 		rejoin: (id: PlayerId) => show.rejoin(people.find((person) => person.id === id)!.token),
 		/** Beendet den Server und startet ihn aus dem gesicherten Stand neu. */

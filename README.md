@@ -7,11 +7,15 @@ Spielshow für zwei Teams mit je einer oder zwei Personen, einem Gamemaster und 
 1. Der Gamemaster startet die App und klickt auf «Show auf diesem PC starten». Für eine Show übers Internet verbindet er sich stattdessen mit einem Server.
 2. Die Spieler geben Serveradresse, Namen und Beitrittscode ein und wählen ihre Kamera. Das Bild geht von selbst auf Sendung.
 3. Die Bühne braucht den Bühnen-Schlüssel. Ihr Fenster nimmt OBS als Fensteraufnahme auf.
-4. Unter «Teams» die Personen verteilen, dann «Show starten» und ein Spiel wählen. Der Text zum Vorlesen steht beim Gamemaster.
+4. Bei 1 gegen 1 spielt jeder für sich, und die Plätze verteilen sich von selbst. Für Teams unter «Teams» die Personen verteilen. Dann «Show starten», die Spieler vorstellen und ihre Kameras rechts einblenden, einzeln oder alle zusammen. Danach ein Spiel wählen. Der Text zum Vorlesen steht beim Gamemaster.
 
 Gebuzzert wird mit der Leertaste. F11 schaltet das Vollbild um.
 
 Mehrere Fenster auf einem PC brauchen je ein eigenes Profil: `Gameshow.exe --profil=anna`
+
+### Wenn etwas falsch steht
+
+Unter «Experten-Optionen» zeigt das Pult jeden Wert des Servers: Punkte, Uhr, Zug, Buzzer, Personen und den ganzen Stand des laufenden Spiels samt Lösung. Mehrere Änderungen gelten zusammen oder gar nicht, und «Zurücknehmen» macht die letzte rückgängig. Ein eigenes Spiel gibt seine Werte mit `values()` frei, siehe `gameshow-cli/vorlage`.
 
 ## Entwickeln
 
@@ -70,3 +74,21 @@ show.example.ch {
 	reverse_proxy 127.0.0.1:3001
 }
 ```
+
+### Server mit Docker
+
+Das Image enthält den Server und alle Spiele. Bauen, im Ordner des Projekts:
+
+```
+docker build --secret id=gsgame_key,src=.keys/dev.pem -t gameshow-server .
+```
+
+Der Schlüssel muss derselbe sein, mit dem die App gebaut wurde, sonst lehnt sie die Spiele ab. Für eine selbst gebaute App ist das `.keys/dev.pem` (entsteht beim ersten `yarn build`), für eine veröffentlichte `signierschluessel.pem` aus dem Ordner `.gameshow` in deinem Benutzerordner. Er wird nur beim Bauen gebraucht und landet nicht im Image.
+
+Starten:
+
+```
+docker run -d --name gameshow --restart unless-stopped -p 127.0.0.1:3001:3001 -v gameshow-daten:/data -e GAMEMASTER_SECRET=dein-passwort -e TRUST_PROXY=1 gameshow-server
+```
+
+Spielstand, hochgeladene Spiele und Bilder liegen im Volume `gameshow-daten` und überstehen ein neues Image. Davor gehört derselbe Proxy wie oben. Zum Ausprobieren im eigenen Netz ohne Proxy: `-p 3001:3001` und `TRUST_PROXY` weglassen.

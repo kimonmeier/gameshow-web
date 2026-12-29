@@ -10,12 +10,23 @@
 
 	let text = $state('');
 	let asked = 0;
+	let mine: number | null = null;
+	/** Abgeschickt, aber noch nicht vom Server bestätigt. */
+	let sent: (number | null)[] = [];
+
+	function guess(value: number | null) {
+		sent.push(value === null ? null : Number(value.toFixed(view.decimals)));
+		ctx.send('GUESS', value);
+	}
 	$effect(() => {
-		// Neue Frage, leeres Feld.
-		if (view.number !== asked) {
-			asked = view.number;
-			text = view.mine === null ? '' : String(view.mine).replace('.', ',');
-		}
+		const fresh = view.number !== asked;
+		if (!fresh && view.mine === mine) return;
+		const echo = sent.indexOf(view.mine);
+		// Neue Frage, oder der Gamemaster hat die Schätzung korrigiert.
+		if (fresh || echo < 0) text = view.mine === null ? '' : String(view.mine).replace('.', ',');
+		sent = fresh ? [] : sent.slice(echo + 1);
+		asked = view.number;
+		mine = view.mine;
 	});
 
 	/** Versteht 1200, 1'200 und 57,1. */
@@ -27,7 +38,7 @@
 	function lock(event: Event) {
 		event.preventDefault();
 		if (parsed === null) return;
-		ctx.send('GUESS', parsed);
+		guess(parsed);
 		ctx.send('LOCK');
 	}
 	function paste(event: Event) {
@@ -97,7 +108,7 @@
 				<!-- svelte-ignore a11y_autofocus -->
 				<input
 					bind:value={text}
-					oninput={() => ctx.send('GUESS', parsed)}
+					oninput={() => guess(parsed)}
 					onpaste={paste}
 					ondrop={paste}
 					disabled={locked || game.paused}

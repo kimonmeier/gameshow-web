@@ -45,7 +45,6 @@ export const viewUrl = (stream: CameraStream, muted: boolean, sharp = false) =>
 		password: stream.password,
 		cleanoutput: '',
 		transparent: '',
-		cover: '',
 		autostart: '',
 		...(sharp ? { videobitrate: '4000', scale: '100' } : { videobitrate: '600' }),
 		...(muted && { noaudio: '' }),
@@ -71,7 +70,7 @@ export function toCamEmbedUrl(input: unknown): string | null {
 	if (!safe) return null;
 
 	const url = new URL(safe);
-	const params = 'cleanoutput&transparent&cover&autostart&videobitrate=6000';
+	const params = 'cleanoutput&transparent&autostart&videobitrate=6000';
 	url.search = url.search ? `${url.search}&${params}` : `?${params}`;
 	return url.href;
 }

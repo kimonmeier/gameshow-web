@@ -5,6 +5,7 @@
 	import GamemasterCamera from '$lib/components/GamemasterCamera.svelte';
 	import Lost from '$lib/components/Lost.svelte';
 	import { notice } from '$lib/desk/act.svelte';
+	import ExpertTab from '$lib/desk/ExpertTab.svelte';
 	import FairplayTab from '$lib/desk/FairplayTab.svelte';
 	import GameTab from '$lib/desk/GameTab.svelte';
 	import LibraryTab from '$lib/desk/LibraryTab.svelte';
@@ -13,18 +14,20 @@
 	import SoundTab from '$lib/desk/SoundTab.svelte';
 	import TeamsTab from '$lib/desk/TeamsTab.svelte';
 	import TransferTab from '$lib/desk/TransferTab.svelte';
+	import { isTeamPlay } from 'gameshow-sdk/label';
 	import { session } from '$lib/session.svelte';
 
 	const view = $derived(session.view);
 	const desk = $derived(view?.desk);
-	const TABS = [
+	const TABS = $derived([
 		['show', 'Show'],
-		['teams', 'Teams'],
+		['teams', view && isTeamPlay(view.teams) ? 'Teams' : 'Spieler'],
 		['fairplay', 'Fairplay'],
 		['sound', 'Ton und Buzzer'],
 		['library', 'Bibliothek'],
 		['transfer', 'Import und Export'],
-	] as const;
+		['expert', 'Experten-Optionen'],
+	] as const);
 	let tab = $state('show');
 	const game = $derived(desk?.games.find(({ id }) => tab === `game-${id}`));
 	const alarm = $derived(!!desk && Object.values(desk.status).some(({ light }) => light === 'red'));
@@ -76,6 +79,7 @@
 			{:else if tab === 'sound'}<SoundTab {view} />
 			{:else if tab === 'library'}<LibraryTab {view} />
 			{:else if tab === 'transfer'}<TransferTab {view} />
+			{:else if tab === 'expert'}<ExpertTab {view} />
 			{:else}<ShowTab {view} />{/if}
 		</main>
 		<div class="side"><People {view} /></div>
@@ -104,6 +108,8 @@
 		align-content: start;
 	}
 	nav button:not(.small) {
+		padding-inline: 0.6rem;
+		white-space: nowrap;
 		justify-content: start;
 		background: none;
 		font-weight: 500;
@@ -114,7 +120,7 @@
 		font-weight: 700;
 	}
 	nav h3 {
-		margin: 0.9rem 0 0.2rem 1rem;
+		margin: 0.9rem 0 0.2rem 0.6rem;
 		font-size: 0.9rem;
 	}
 	nav p {
@@ -128,7 +134,7 @@
 		top: 0;
 		z-index: 1;
 		margin-bottom: 0.6rem;
-		aspect-ratio: 16 / 10;
+		aspect-ratio: 16 / 9;
 		border-radius: 1.1rem;
 		box-shadow: 0 0 0 0.6rem #13101f;
 	}
@@ -156,7 +162,8 @@
 	}
 	.toast {
 		position: fixed;
-		bottom: 1.2rem;
+		/* Über der Leiste der Experten-Optionen. */
+		bottom: 5.5rem;
 		left: 50%;
 		z-index: 5;
 		max-width: min(40rem, 90vw);

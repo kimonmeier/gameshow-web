@@ -13,6 +13,7 @@
 		silent = false,
 		muted = false,
 		connected = true,
+		covered = false,
 	}: {
 		name: string;
 		stream: CameraStream;
@@ -23,9 +24,13 @@
 		/** Vorübergehend stumm, in verdeckten Runden. */
 		muted?: boolean;
 		connected?: boolean;
+		/** Noch nicht eingeblendet. Lädt trotzdem schon, damit das Bild dann sofort da ist. */
+		covered?: boolean;
 	} = $props();
 
 	const sharp = $derived(session.view?.role === 'stage');
+	/** Das Publikum hört niemanden, den es noch nicht sieht. Untereinander hört ihr euch immer. */
+	const quiet = $derived(silent || muted || (covered && sharp));
 	const PATIENCE_MS = 15_000;
 	let frame = $state<HTMLIFrameElement>();
 	/** Erst wenn sich vdo.ninja meldet, ist es wirklich geladen und nicht eine Fehlerseite. */
@@ -37,12 +42,12 @@
 
 	function applySound() {
 		frame?.contentWindow?.postMessage(
-			{ mute: silent || muted, volume: silent || muted ? 0 : volume.voices },
+			{ mute: quiet, volume: quiet ? 0 : volume.voices },
 			'*',
 		);
 	}
 	$effect(() => {
-		void [silent, muted, volume.voices];
+		void [quiet, volume.voices];
 		applySound();
 	});
 	/** Der Ton hängt erst, wenn das Bild da ist. */
@@ -83,7 +88,7 @@
 			<iframe
 				bind:this={frame}
 				{src}
-				class={[!heard && 'hidden']}
+				class={[(!heard || covered) && 'hidden']}
 				title="Kamera von {name}"
 				allow="autoplay"
 				{onload}
@@ -114,9 +119,13 @@
 		/* Sonst malt der Browser hinter das durchsichtige Bild eine weisse Fläche. */
 		color-scheme: normal;
 		pointer-events: none;
+		transition:
+			opacity 0.7s,
+			scale 0.7s cubic-bezier(0.2, 1.4, 0.4, 1);
 	}
 	.hidden {
 		opacity: 0;
+		scale: 1.25;
 	}
 	.initial {
 		position: absolute;

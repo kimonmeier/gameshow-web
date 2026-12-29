@@ -3,13 +3,24 @@
 	import { labelOf } from '../people';
 	import { act } from './act.svelte';
 
-	/** Rechte Spalte: Punkte pro Team und der Zustand jeder Person, immer sichtbar. */
+	/** Rechte Spalte: Punkte pro Seite und der Zustand jeder Person, immer sichtbar. */
 	let { view }: { view: ShowView } = $props();
 	const desk = $derived(view.desk!);
+	const seated = $derived(view.people.filter((person) => person.team));
+	const allShown = $derived(seated.every((person) => person.cameraShown));
 	const CAMERA = { none: 'keine Kamera', starting: 'Kamera startet', live: '', failed: 'Kamera fehlt' };
 </script>
 
 <aside>
+	{#if seated.length}
+		<button
+			type="button"
+			class={[!allShown && 'main']}
+			onclick={() => act({ do: 'showCamera', on: !allShown })}
+		>
+			{allShown ? 'Kameras ausblenden' : 'Kameras einblenden'}
+		</button>
+	{/if}
 	{#each view.teams as team (team.id)}
 		<section style="--c: {team.color}">
 			<header>
@@ -37,7 +48,8 @@
 				{const status = $derived(desk.status[person.id])}
 				<div class="person">
 					{#if view.fairplay !== 'relaxed'}<i class={status.light} title="Fairplay"></i>{/if}
-					<b>{person.name}</b>
+					<!-- Allein steht der Name schon oben. -->
+					{#if team.members.length > 1}<b>{person.name}</b>{/if}
 					{#if view.phase === 'game'}
 						<button
 							type="button"
@@ -48,6 +60,15 @@
 							{view.turn === person.id ? 'am Zug' : 'Zug geben'}
 						</button>
 					{/if}
+					<button
+						type="button"
+						class="small"
+						aria-label="Kamera von {person.name} {person.cameraShown ? 'ausblenden' : 'einblenden'}"
+						onclick={() =>
+							act({ do: 'showCamera', player: person.id, on: !person.cameraShown })}
+					>
+						{person.cameraShown ? 'Bild aus' : 'Bild an'}
+					</button>
 					<small class={[!person.connected && 'error']}>
 						{[
 							person.connected ? `${Math.round(status.roundTrip)} ms` : 'nicht verbunden',
@@ -60,7 +81,7 @@
 					</small>
 				</div>
 			{:else}
-				<p class="muted">Noch niemand im Team</p>
+				<p class="muted">Noch niemand</p>
 			{/each}
 		</section>
 	{/each}

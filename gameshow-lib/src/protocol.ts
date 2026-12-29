@@ -1,5 +1,6 @@
 import type { PlayerId, Team, TeamId, GameInfo } from 'gameshow-sdk';
 import type { Field } from 'gameshow-sdk/settings';
+import type { Shape } from 'gameshow-sdk/values';
 import { z } from 'zod';
 import type { CameraStream } from './camera';
 
@@ -64,6 +65,8 @@ export interface PersonView {
 	team: TeamId | null;
 	camera: CameraStream;
 	cameraStatus: CameraStatus;
+	/** Erst wenn der Gamemaster die Person einblendet, ist ihr Bild zu sehen. */
+	cameraShown: boolean;
 }
 
 export interface TeamView extends Team {
@@ -115,9 +118,10 @@ export interface ShowView {
 		id: string;
 		hash: string;
 		name: string;
-		highlights: string[];
 		/** Das Spiel ist entschieden, der Gamemaster zeigt gleich den Sieger. */
 		over: { winner: TeamId | null } | null;
+		/** Punkte zum Sieg, falls das Spiel ein festes Ziel hat. */
+		goal: number | null;
 		view: unknown;
 	} | null;
 	result: { winner: TeamId | null; points: number } | null;
@@ -189,6 +193,8 @@ export const DeskAction = z.discriminatedUnion('do', [
 		kind: z.enum(['show', 'game']),
 		delta: z.number().int().min(-100).max(100),
 	}),
+	/** Ohne Person gilt es für alle. */
+	z.object({ do: z.literal('showCamera'), player: player.optional(), on: z.boolean() }),
 	z.object({ do: z.literal('undo') }),
 	z.object({ do: z.literal('startShow') }),
 	z.object({ do: z.literal('resetShow') }),
@@ -220,6 +226,34 @@ export const Report = z.discriminatedUnion('kind', [
 ]);
 export type Report = z.infer<typeof Report>;
 
+/** Zusammengehörige Werte in den Experten-Optionen. */
+export interface ValueGroup {
+	id: string;
+	title: string;
+	values: {
+		key: string;
+		label: string;
+		help?: string;
+		shape: Shape;
+		value: unknown;
+		/** Läuft von selbst weiter, etwa eine Uhr. */
+		live?: boolean;
+	}[];
+}
+export interface ValueState {
+	groups: ValueGroup[];
+	/** Was «Zurücknehmen» rückgängig macht. */
+	canUndo: string | null;
+}
+/** `before` ist der Wert, den der Gamemaster beim Ändern gesehen hat. */
+export const ValueChange = z.object({
+	group: z.string(),
+	key: z.string(),
+	before: z.unknown(),
+	value: z.unknown(),
+});
+export type ValueChange = z.infer<typeof ValueChange>;
+
 export type Reply = { ok: true } | { ok: false; error: string };
 
 export interface ClientToServerEvents {
@@ -229,6 +263,10 @@ export interface ClientToServerEvents {
 	ready: (hashes: string[]) => void;
 	leave: () => void;
 	desk: (action: DeskAction, reply: (result: Reply) => void) => void;
+	/** Alle Werte der Show samt Lösungen, nur für den Gamemaster. */
+	values: (reply: (state: ValueState) => void) => void;
+	setValues: (changes: ValueChange[], reply: (result: Reply) => void) => void;
+	undoValues: (reply: (result: Reply) => void) => void;
 	loadSettings: (game: string, reply: (result: GameSettings | null) => void) => void;
 	saveSettings: (
 		game: string,

@@ -31,6 +31,12 @@ export type Mount = (target: HTMLElement, ctx: ClientContext) => () => void;
 
 export interface ClientGame {
 	apiVersion: typeof API_VERSION;
+	/**
+	 * Die Ansicht bekommt das ganze Fenster. Darüber liegen die Kameras: der
+	 * Gamemaster oben in der Mitte, die Kandidaten in den unteren
+	 * Ecken (`--side` breit und `--corner` hoch). Oben rechts sitzt die Uhr.
+	 */
+	tall?: boolean;
 	/** Bühne und Spieler. */
 	stage: Mount;
 	/** Bedienung für den Gamemaster. */

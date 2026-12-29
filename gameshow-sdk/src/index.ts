@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import type { Field } from './settings';
+import type { Value } from './values';
 
 /** Version des Vertrags zwischen App und Spiel. Steigt nur, wenn alte Pakete nicht mehr laufen. */
 export const API_VERSION = 1;
@@ -72,8 +73,14 @@ export interface GameContext {
 
 	/** Der Server entscheidet, wer zuerst war. Ein gesperrtes Team kann nicht buzzern. */
 	readonly buzzer: {
-		/** Gibt den Buzzer frei. Nach dem ersten Buzz schliesst er sich selbst. */
-		open(onBuzz: (player: PlayerId, team: Team) => void): void;
+		/**
+		 * Gibt den Buzzer frei. Nach dem ersten Buzz schliesst er sich selbst.
+		 * Mit `ready` zählt ein Buzz nur, wenn die Person schon bereit ist.
+		 */
+		open(
+			onBuzz: (player: PlayerId, team: Team) => void,
+			options?: { ready?: (player: PlayerId) => boolean },
+		): void;
 		lock(team: TeamId): void;
 		close(): void;
 		/** Gerade ist etwas Neues erschienen. Wer unter 0,1 s darauf reagiert, fällt im Fairplay auf. */
@@ -138,6 +145,12 @@ export interface GameInstance {
 	/** Was nach einem Neustart des Servers nötig ist, um weiterzumachen. Muss JSON sein. */
 	save?(): unknown;
 
+	/**
+	 * Jeder Wert, der den Stand des Spiels ausmacht, für die Experten-Optionen. Der
+	 * Gamemaster korrigiert damit falsche Werte. Nur er bekommt sie zu sehen.
+	 */
+	values?(): Record<string, Value>;
+
 	dispose?(): void;
 }
 
@@ -145,7 +158,10 @@ export interface ServerGame<S = any> {
 	apiVersion: typeof API_VERSION;
 	/** Erlaubte Personen pro Team, z. B. [1, 2]. */
 	teamSizes: number[];
-	/** Was der Gamemaster einstellen kann. Die App baut daraus das Formular. */
+	/**
+	 * Was der Gamemaster einstellen kann. Die App baut daraus das Formular. Heisst eine
+	 * Zahl `toWin`, zeigt das Bild bei jedem Team so viele Felder für die Punkte zum Sieg.
+	 */
 	settings: Field[];
 	messages: Record<string, MessageRule>;
 	create(ctx: GameContext, settings: S, saved?: any): GameInstance;
@@ -158,8 +174,6 @@ export interface GameInfo {
 	version: string;
 	description: string;
 	apiVersion: number;
-	/** Kurz und gross auf der Bühne, während der Gamemaster die Regeln vorliest. */
-	highlights: string[];
 }
 
 /** `manifest.json` im Paket: dazu die Prüfsumme jeder Datei. */

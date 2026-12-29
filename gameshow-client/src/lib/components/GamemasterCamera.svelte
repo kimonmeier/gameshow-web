@@ -21,8 +21,10 @@
 		width: 100%;
 		height: 100%;
 		overflow: hidden;
-		border: 4px solid var(--gold);
 		border-radius: 1.1rem;
-		box-shadow: 0 0 26px -6px #fcd34d99;
+		/* Der Rahmen liegt aussen, sonst wäre das Bild darin nicht mehr 16:9. */
+		box-shadow:
+			0 0 0 4px var(--gold),
+			0 0 26px 2px #fcd34d99;
 	}
 </style>

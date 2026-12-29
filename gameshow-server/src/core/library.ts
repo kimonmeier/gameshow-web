@@ -160,7 +160,6 @@ export class Library {
 				version: manifest.version,
 				description: manifest.description,
 				apiVersion: manifest.apiVersion,
-				highlights: manifest.highlights,
 				hash,
 				teamSizes: server.teamSizes,
 			}))
@@ -216,6 +215,14 @@ export class Library {
 	markUsed(id: string, list: string, item: unknown): void {
 		const saved = this.saved(id);
 		saved.used[list] = [...new Set([...(saved.used[list] ?? []), fingerprint(item)])];
+		this.write(id, saved);
+	}
+
+	/** Setzt für jeden Eintrag einer Liste, ob er schon gespielt ist. */
+	setUsed(id: string, list: string, flags: boolean[]): void {
+		const items = (this.settings(id)?.settings[list] ?? []) as unknown[];
+		const saved = this.saved(id);
+		saved.used[list] = items.filter((_, at) => flags[at]).map(fingerprint);
 		this.write(id, saved);
 	}
 

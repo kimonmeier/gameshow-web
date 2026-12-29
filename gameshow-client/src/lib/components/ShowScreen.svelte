@@ -3,25 +3,43 @@
 	import { labelOf } from '../people';
 	import GameHost from './GameHost.svelte';
 	import GamemasterCamera from './GamemasterCamera.svelte';
+	import NextGame from './NextGame.svelte';
 
 	/** Der grosse Bereich über den Teams, je nach Abschnitt der Show. */
 	let { view }: { view: ShowView } = $props();
 	const winner = $derived(view.teams.find((team) => team.id === view.result?.winner));
 	const leading = $derived([...view.teams].sort((a, b) => b.showPoints - a.showPoints));
+
+	/** So lange wie der Ton «nächstes Spiel». Danach erscheinen die Regeln. */
+	const TITLE_MS = 8_800;
+	const phase = $derived(view.phase);
+	let before: ShowView['phase'] | undefined;
+	let title = $state(false);
+	// Nur beim Wechsel zu den Regeln, nicht wenn sich jemand erst danach verbindet.
+	$effect.pre(() => {
+		const announce = phase === 'rules' && before !== undefined;
+		before = phase;
+		title = announce;
+		if (!announce) return;
+		const timer = setTimeout(() => (title = false), TITLE_MS);
+		return () => clearTimeout(timer);
+	});
 </script>
 
 {#if view.phase === 'game'}
 	<GameHost {view} />
 {:else if view.phase === 'rules' && view.game}
-	<div class="rules">
+	<!-- Die Kamera bleibt dasselbe Element, sonst müsste ihr Bild zweimal neu laden. -->
+	<div class={['rules', title && 'title']}>
 		<div class="big"><GamemasterCamera {view} /></div>
-		<div class="text">
-			<p>Spiel {view.gameNumber}</p>
-			<h1>{view.game.name}</h1>
-			<ul>
-				{#each view.game.highlights as line (line)}<li>{line}</li>{/each}
-			</ul>
-		</div>
+		{#if title}
+			<NextGame name={view.game.name} number={view.gameNumber} />
+		{:else}
+			<div class="text">
+				<p>Spiel {view.gameNumber}</p>
+				<h1>{view.game.name}</h1>
+			</div>
+		{/if}
 	</div>
 {:else if view.phase === 'result'}
 	<div class="center">
@@ -104,6 +122,9 @@
 		height: 100%;
 		text-align: center;
 	}
+	.rules.title {
+		grid-template-rows: clamp(7rem, 20vh, 14rem) minmax(0, 1fr);
+	}
 	.rules .big {
 		height: 100%;
 		min-height: 0;
@@ -116,23 +137,6 @@
 	}
 	.text h1 {
 		font-size: clamp(1.8rem, 6vh, 3.6rem);
-	}
-	ul {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		gap: 0.6rem;
-		margin: 0.8rem 0 0;
-		padding: 0;
-		list-style: none;
-		font-size: clamp(1rem, 2.4vh, 1.5rem);
-		line-height: 1.3;
-	}
-	li {
-		padding: 0.35rem 1rem;
-		border: 2px solid var(--violet);
-		border-radius: 2rem;
-		background: #17142699;
 	}
 	.pause {
 		display: grid;

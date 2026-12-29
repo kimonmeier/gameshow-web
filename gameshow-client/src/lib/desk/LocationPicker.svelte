@@ -1,11 +1,14 @@
 <script lang="ts">
-	import type { Location } from 'gameshow-sdk/settings';
+	import type { Bounds, Location } from 'gameshow-sdk/settings';
 	import L from 'leaflet';
 	import 'leaflet/dist/leaflet.css';
 	import { onMount } from 'svelte';
 
-	let { value, onchange }: { value: Location | null; onchange: (value: Location) => void } =
-		$props();
+	let {
+		value,
+		bounds,
+		onchange,
+	}: { value: Location | null; bounds?: Bounds; onchange: (value: Location) => void } = $props();
 	let element: HTMLElement;
 	let map = $state.raw<L.Map>();
 	let marker: L.CircleMarker | undefined;
@@ -15,6 +18,12 @@
 			value ? [value.lat, value.lng] : [25, 10],
 			value ? 5 : 1,
 		);
+		if (bounds) {
+			const [south, west, north, east] = bounds;
+			const area = L.latLngBounds([south, west], [north, east]);
+			created.setMaxBounds(area.pad(0.2));
+			if (!value) created.fitBounds(area);
+		}
 		L.tileLayer(
 			'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
 			{ maxZoom: 17 },

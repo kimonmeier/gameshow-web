@@ -4,11 +4,15 @@ export type Field = { key: string; label: string; help?: string } & (
 	| { type: 'boolean'; default?: boolean }
 	| { type: 'text'; default?: string; placeholder?: string; optional?: boolean }
 	| { type: 'select'; default?: string; options: { value: string; label: string }[] }
-	| { type: 'location' }
+	/** Mit `bounds` nur Orte in diesem Ausschnitt. */
+	| { type: 'location'; bounds?: Bounds }
 	/** Hochgeladenes Bild. Mit `tiles` zerschneidet die App es in tiles × tiles einzelne Dateien. */
 	| { type: 'image'; tiles?: number }
 	| { type: 'list'; fields: Field[]; default?: Record<string, unknown>[]; min?: number }
 );
+
+/** Süd, West, Nord, Ost in Grad. */
+export type Bounds = [south: number, west: number, north: number, east: number];
 
 export type Location = { lat: number; lng: number };
 
@@ -90,6 +94,12 @@ function read(
 					Math.abs(value.lng as number) > 180
 				)
 					complain('kein Ort gewählt');
+				else if (field.bounds) {
+					const [south, west, north, east] = field.bounds;
+					const { lat, lng } = value as Location;
+					if (lat < south || lat > north || lng < west || lng > east)
+						complain('liegt ausserhalb der Karte');
+				}
 				break;
 			case 'image': {
 				const files = field.tiles ? value : [value];

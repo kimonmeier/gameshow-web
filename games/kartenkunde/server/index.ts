@@ -1,7 +1,22 @@
 import type { PlayerId, ServerGame, TeamId } from 'gameshow-sdk';
 import type { Location } from 'gameshow-sdk/settings';
+import {
+	choice,
+	int,
+	list,
+	location,
+	num,
+	object,
+	orNone,
+	player,
+	playerValue,
+	setValue,
+	team,
+	text,
+	value,
+} from 'gameshow-sdk/values';
 import { z } from 'zod';
-import { distanceKm, middle } from '../geo';
+import { EUROPE, distanceKm, middle } from '../geo';
 import places from './places.json';
 
 interface Place {
@@ -13,27 +28,37 @@ interface Settings {
 	seconds: number;
 	toWin: number;
 	rating: 'middle' | 'nearest';
+	map: Look;
 }
+/** Einfarbiges Land wie im Fernsehen oder ein Satellitenbild. */
+export type Look = 'plain' | 'satellite';
 export interface TeamResult {
 	team: TeamId;
 	/** Punkt, der zählt: die Mitte oder der nähere Marker. */
 	point: Location | null;
 	km: number | null;
 }
+/** Suchen, dann einzeln die Marker, dann die Lösung, zuletzt die Distanzen. */
+export type Step = 'idle' | 'search' | 'closed' | 'answer' | 'distances';
+
 export interface View {
 	question: string | null;
 	number: number;
-	open: boolean;
+	step: Step;
+	/** Wessen Marker der Gamemaster schon gezeigt hat. */
+	shown: TeamId[];
 	markers: { player: PlayerId; at: Location }[];
 	locked: PlayerId[];
-	/** Mitte des eigenen Teams, solange die Runde läuft. */
+	/** Mitte des eigenen Teams, bis die Distanzen zu sehen sind. */
 	middle: Location | null;
 	/** Vor der Auflösung nur beim Gamemaster. */
 	answer: Location | null;
+	/** Vor den Distanzen nur beim Gamemaster. */
 	results: TeamResult[] | null;
 	winner: TeamId | null;
 	toWin: number;
 	left: number;
+	map: Look;
 }
 
 export default {
@@ -52,12 +77,22 @@ export default {
 		{ key: 'toWin', label: 'Punkte zum Sieg', type: 'number', default: 3, min: 1, max: 20 },
 		{
 			key: 'rating',
-			label: 'Im Team zählt',
+			label: 'Bei 2 gegen 2 zählt',
 			type: 'select',
 			default: 'middle',
 			options: [
 				{ value: 'middle', label: 'die Mitte beider Marker' },
 				{ value: 'nearest', label: 'der nähere Marker' },
+			],
+		},
+		{
+			key: 'map',
+			label: 'Karte',
+			type: 'select',
+			default: 'plain',
+			options: [
+				{ value: 'plain', label: 'einfarbig' },
+				{ value: 'satellite', label: 'Satellitenbild' },
 			],
 		},
 		{
@@ -68,7 +103,7 @@ export default {
 			default: places,
 			fields: [
 				{ key: 'question', label: 'Frage', type: 'text', placeholder: 'Wo steht der Eiffelturm?' },
-				{ key: 'location', label: 'Ort', type: 'location' },
+				{ key: 'location', label: 'Ort', type: 'location', bounds: EUROPE },
 			],
 		},
 	],
@@ -82,6 +117,9 @@ export default {
 				lng: z.number().min(-180).max(180),
 			}),
 		},
+		SHOW: { from: 'gamemaster', schema: z.string() },
+		ANSWER: { from: 'gamemaster', schema: z.undefined() },
+		DISTANCES: { from: 'gamemaster', schema: z.undefined() },
 		LOCK: { from: 'player', schema: z.undefined() },
 	},
 
@@ -90,7 +128,8 @@ export default {
 		const locked = new Set<PlayerId>();
 		let place: Place | undefined;
 		let number = saved?.number ?? 0;
-		let open = false;
+		const shown = new Set<TeamId>();
+		let step: Step = 'idle';
 		let results: TeamResult[] | null = null;
 		let winner: TeamId | null = null;
 		let stopClock = () => {};
@@ -102,18 +141,19 @@ export default {
 				.members.flatMap((id) => markers.get(id) ?? []);
 
 		function next() {
-			if (open) return;
+			if (step !== 'idle' && step !== 'distances') return;
 			const drawn = ctx.draw<Place>('places');
 			if (!drawn) return;
 			place = drawn;
 			number += 1;
 			markers.clear();
 			locked.clear();
+			shown.clear();
 			results = null;
 			winner = null;
-			open = true;
+			step = 'search';
 			ctx.round.open({ mute: 'opponents' });
-			stopClock = ctx.clock.countdown(settings.seconds * 1000, reveal);
+			stopClock = ctx.clock.countdown(settings.seconds * 1000, close);
 		}
 
 		function rate(team: TeamId): TeamResult {
@@ -127,70 +167,158 @@ export default {
 			return { team, point, km: km(point) };
 		}
 
-		function reveal() {
-			if (!open || !place) return;
-			open = false;
-			stopClock();
-			results = ctx.teams.all().map(({ id }) => rate(id));
+		const rateAll = () => ctx.teams.all().map(({ id }) => rate(id));
+		function nearest(rated: TeamResult[]): TeamId | null {
+			const [a, b] = rated.map(({ km }) => km ?? Infinity);
+			return a === b ? null : rated[a < b ? 0 : 1].team;
+		}
 
-			const [a, b] = results.map(({ km }) => km ?? Infinity);
-			winner = a === b ? null : results[a < b ? 0 : 1].team;
-			const members = ctx.teams.all().find(({ id }) => id === winner)?.members ?? [];
-			ctx.round.close(members);
+		/** Alle sind fertig oder die Zeit ist um. Zu sehen ist noch nichts. */
+		function close() {
+			if (step !== 'search' || !place) return;
+			step = 'closed';
+			stopClock();
+			const best = nearest(rateAll());
+			ctx.round.close(ctx.teams.all().find(({ id }) => id === best)?.members ?? []);
+		}
+
+		function show(team: TeamId) {
+			if (step !== 'closed' || shown.has(team) || markersOf(team).length === 0) return;
+			shown.add(team);
+			ctx.sound('reveal');
+		}
+
+		function showAnswer() {
+			const waiting = ctx.teams.all().some(({ id }) => !shown.has(id) && markersOf(id).length > 0);
+			if (step !== 'closed' || waiting) return;
+			step = 'answer';
+			ctx.sound('reveal');
+		}
+
+		/** Erst jetzt steht fest, wer den Punkt bekommt. */
+		function showDistances() {
+			if (step !== 'answer' || !place) return;
+			step = 'distances';
+			results = rateAll();
+			winner = nearest(results);
 			if (!winner) return;
 
 			ctx.teams.addPoints(winner, 1);
-			ctx.sound('reveal');
+			ctx.sound('right');
 			if (ctx.teams.points(winner) >= settings.toWin) ctx.finish(winner);
 		}
 
 		return {
 			onMessage(type, payload, player) {
 				if (type === 'NEXT') {
-					if (!open && ctx.remaining('places') === 0) ctx.finish();
+					const done = step === 'idle' || step === 'distances';
+					if (done && ctx.remaining('places') === 0) ctx.finish();
 					else next();
 				}
-				if (type === 'REVEAL') reveal();
-				if (!player || !open || locked.has(player)) return;
+				if (type === 'REVEAL') close();
+				if (type === 'SHOW') {
+					const team = ctx.teams.all().find(({ id }) => id === payload);
+					if (team) show(team.id);
+				}
+				if (type === 'ANSWER') showAnswer();
+				if (type === 'DISTANCES') showDistances();
+				if (!player || step !== 'search' || locked.has(player)) return;
 				if (type === 'PLACE') markers.set(player, payload as Location);
 				if (type === 'LOCK' && markers.has(player)) {
 					locked.add(player);
 					// Auf Ausgefallene wartet niemand.
-					if (ctx.players.all().every((p) => !p.connected || locked.has(p.id))) reveal();
+					if (ctx.players.all().every((p) => !p.connected || locked.has(p.id))) close();
 				}
 			},
 			onPresence() {
 				const present = ctx.players.all().filter((p) => p.connected);
-				if (open && present.length > 0 && present.every((p) => locked.has(p.id))) reveal();
+				if (step === 'search' && present.length > 0 && present.every((p) => locked.has(p.id)))
+					close();
 			},
 			repeat() {
-				open = false;
+				step = 'idle';
 				next();
 			},
 			view(viewer): View {
 				const team = viewer.role === 'player' ? viewer.team : null;
+				const master = viewer.role === 'gamemaster';
 				const all = [...markers].map(([player, at]) => ({ player, at }));
+				const solved = step === 'answer' || step === 'distances';
 				const own = team ? markersOf(team) : [];
 				return {
 					question: place?.question ?? null,
 					number,
-					open,
-					// Gegner und Bühne erfahren vorher nur, wer festgelegt hat.
-					markers: !open
-						? all
-						: team
-							? all.filter(({ player }) => ctx.teams.of(player).id === team)
-							: [],
+					step,
+					shown: [...shown],
+					// Das eigene Team sieht seine Marker immer, alle anderen erst auf Knopfdruck.
+					markers: all.filter(({ player }) => {
+						const owner = ctx.teams.of(player).id;
+						return master || owner === team || shown.has(owner);
+					}),
 					locked: [...locked],
-					middle: open && own.length > 1 && settings.rating === 'middle' ? middle(own) : null,
-					answer: place && (!open || viewer.role === 'gamemaster') ? place.location : null,
-					results,
+					middle:
+						step !== 'distances' && own.length > 1 && settings.rating === 'middle'
+							? middle(own)
+							: null,
+					answer: place && (solved || master) ? place.location : null,
+					results:
+						results ?? (master && place && (step === 'closed' || solved) ? rateAll() : null),
 					winner,
 					toWin: settings.toWin,
 					left: ctx.remaining('places'),
+					map: settings.map,
 				};
 			},
-			save: () => ({ number: open ? number - 1 : number }),
+			save: () => ({ number: step === 'idle' || step === 'distances' ? number : number - 1 }),
+			values: () => ({
+				place: value(
+					'Gesuchter Ort',
+					orNone(object({ question: ['Frage', text], location: ['Ort', location] })),
+					() => place ?? null,
+					(next) => (place = next ?? undefined),
+				),
+				number: value(
+					'Nummer der Runde',
+					int(),
+					() => number,
+					(next) => (number = next),
+				),
+				step: value(
+					'Schritt',
+					choice({
+						idle: 'wartet auf den ersten Ort',
+						search: 'es wird gesucht',
+						closed: 'Marker zeigen',
+						answer: 'Lösung sichtbar',
+						distances: 'Distanzen sichtbar',
+					}),
+					() => step,
+					(next: Step) => (step = next),
+				),
+				shown: setValue('Marker schon gezeigt', team, shown),
+				markers: playerValue('Marker', location, markers),
+				locked: setValue('Festgelegt', player, locked),
+				results: value(
+					'Auswertung',
+					orNone(
+						list(
+							object({
+								team: ['Team', team],
+								point: ['Punkt, der zählt', orNone(location)],
+								km: ['Entfernung', orNone(num(0, 21_000, 'km'))],
+							}),
+						),
+					),
+					() => results,
+					(next) => (results = next),
+				),
+				winner: value(
+					'Punkt für',
+					orNone(team),
+					() => winner,
+					(next) => (winner = next),
+				),
+			}),
 		};
 	},
 } satisfies ServerGame<Settings>;

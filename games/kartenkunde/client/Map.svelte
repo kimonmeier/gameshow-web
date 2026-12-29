@@ -3,6 +3,9 @@
 	import L from 'leaflet';
 	import css from 'leaflet/dist/leaflet.css';
 	import { onMount } from 'svelte';
+	import { EUROPE } from '../geo';
+	import type { Look, Step } from '../server';
+	import land from './land.json';
 
 	export interface Pin {
 		id: string;
@@ -15,10 +18,14 @@
 	let {
 		pins,
 		lines = [],
+		step,
+		look,
 		onpick,
 	}: {
 		pins: Pin[];
 		lines?: { from: Location; to: Location; color: string }[];
+		step: Step;
+		look: Look;
 		onpick?: (at: Location) => void;
 	} = $props();
 
@@ -26,49 +33,43 @@
 	let map: L.Map | undefined = $state.raw();
 	const layer = L.layerGroup();
 
-	/** Die ganze bewohnte Welt, damit kein Ort ausserhalb liegt. */
+	const [south, west, north, east] = EUROPE;
+	const europe = L.latLngBounds([south, west], [north, east]);
+
+	/** Immer derselbe Ausschnitt. Niemand kann ihn verschieben oder zoomen. */
 	function fit(target: L.Map) {
 		target.invalidateSize();
 		const { x, y } = target.getSize();
 		if (!x || !y) return;
-		// 130 Punkte hoch ist bei Zoom 0 der Streifen von 74° Nord bis 57° Süd.
-		const zoom = Math.log2(Math.min(x / 256, y / 130));
-		target.setMinZoom(zoom);
-		target.setView([20.6, 0], zoom, { animate: false });
+		target.fitBounds(europe, { animate: false });
 	}
+
+	/** Küsten von Natural Earth (gemeinfrei), je Umriss abwechselnd Länge und Breite. */
+	const coasts = () =>
+		land.map((outline) => {
+			const numbers = outline.split(' ').map(Number);
+			return Array.from({ length: numbers.length / 2 }, (_, i) =>
+				L.latLng(numbers[2 * i + 1], numbers[2 * i]),
+			);
+		});
 
 	onMount(() => {
 		const created = L.map(element, {
 			zoomSnap: 0,
 			zoomControl: false,
 			attributionControl: false,
-			wheelPxPerZoomLevel: 120,
-			maxBounds: [
-				[-85, -200],
-				[85, 200],
-			],
+			dragging: false,
+			scrollWheelZoom: false,
 			doubleClickZoom: false,
 			boxZoom: false,
 			keyboard: false,
 			touchZoom: false,
 		});
-		// Satellitenbild ohne Grenzen und Namen.
-		L.tileLayer(
-			'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-			{
-				maxZoom: 16,
-				noWrap: true,
-				bounds: [
-					[-85.05, -180],
-					[85.05, 180],
-				],
-			},
-		).addTo(created);
-		layer.addTo(created);
 		fit(created);
+		layer.addTo(created);
 		created.on('click', ({ latlng }) => {
 			const { lat, lng } = latlng.wrap();
-			onpick?.({ lat: Math.max(-85, Math.min(85, lat)), lng });
+			onpick?.({ lat, lng });
 		});
 		const observer = new ResizeObserver(() => fit(created));
 		observer.observe(element);
@@ -80,15 +81,43 @@
 		};
 	});
 
-	// Zur Auflösung nah heran, bei der nächsten Frage zurück zur ganzen Welt.
-	const solved = $derived(pins.some(({ kind }) => kind === 'answer'));
-	let near = false;
+	// Beide Karten kommen ohne Grenzen und Namen aus.
 	$effect(() => {
-		if (!map || solved === near) return;
-		near = solved;
-		if (solved) {
+		if (!map) return;
+		const ground =
+			look === 'plain'
+				? L.polygon(coasts(), {
+						stroke: false,
+						fillColor: '#82ab75',
+						fillOpacity: 1,
+						interactive: false,
+						// Unter den Linien, und auch neben dem Ausschnitt schon gezeichnet.
+						pane: 'tilePane',
+						renderer: L.svg({ pane: 'tilePane', padding: 0.5 }),
+					})
+				: L.tileLayer(
+						'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+						{ maxZoom: 16, noWrap: true },
+					);
+		ground.addTo(map);
+		return () => void ground.remove();
+	});
+
+	// Zur Lösung nah heran, sonst bei jedem Schritt zurück zu ganz Europa.
+	const focus = $derived(step === 'distances' ? 'answer' : step);
+	let before: Step = 'idle';
+	$effect(() => {
+		if (!map || focus === before) return;
+		before = focus;
+		if (focus === 'answer') {
 			const bounds = L.latLngBounds(pins.map(({ at }) => L.latLng(at.lat, at.lng)));
-			map.flyToBounds(bounds, { padding: [70, 60], maxZoom: 6, duration: 1.2 });
+			map.flyToBounds(bounds, {
+				// Links liegt die Tabelle, oben die Kamera des Gamemasters.
+				paddingTopLeft: [Math.min(220, element.clientWidth * 0.25), element.clientHeight * 0.36],
+				paddingBottomRight: [60, 40],
+				maxZoom: 6,
+				duration: 1.2,
+			});
 		} else fit(map);
 	});
 
@@ -121,20 +150,23 @@
 {@html `<style>${css.replace(/url\([^)]*\)/g, 'none')}</style>`}
 
 <!-- Leaflet setzt eigene Klassen auf sein Element, darum gehören unsere auf die Hülle. -->
-<div class={['map', onpick && 'active']}><div class="canvas" bind:this={element}></div></div>
+<div class={['map', look, onpick && 'active']}><div class="canvas" bind:this={element}></div></div>
 
 <style>
 	.map,
 	.canvas {
 		width: 100%;
 		height: 100%;
-		border-radius: 1.1rem;
+		border-radius: 0 0 1.1rem 1.1rem;
 		background: #0b1524;
+	}
+	.plain .canvas {
+		background: radial-gradient(ellipse at 45% 100%, #35206b, #101a45 45%, #070b26);
 	}
 	.active .canvas {
 		cursor: crosshair;
 	}
-	.map :global(.leaflet-tile-pane) {
+	.satellite :global(.leaflet-tile-pane) {
 		filter: saturate(0.9) brightness(0.85);
 	}
 	.map :global(.pin) {
