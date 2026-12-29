@@ -5,15 +5,19 @@
 	"packageManager": "yarn@1.22.22",
 	"description": "Virtual gameshow platform (Schlag den Raab style)",
 	"workspaces": [
+		"gameshow-sdk",
 		"gameshow-lib",
+		"gameshow-cli",
 		"gameshow-server",
-		"gameshow-client"
+		"gameshow-client",
+		"gameshow-desktop",
+		"games"
 	],
 	"scripts": {
-		"dev:server": "yarn workspace gameshow-server run dev",
-		"dev:client": "yarn workspace gameshow-client run dev",
-		"build": "yarn workspaces run build",
-		"test": "yarn workspace gameshow-server run test && yarn workspace gameshow-client run test",
+		"dev": "node scripts/dev.mjs",
+		"gsgame": "gsgame",
+		"build": "yarn workspace gameshow-games run build && yarn workspace gameshow-server run build && yarn workspace gameshow-client run build && yarn workspace gameshow-desktop run build",
+		"test": "yarn workspace gameshow-sdk run test && yarn workspace gameshow-server run test && yarn workspace gameshow-games run test && yarn workspace gameshow-client run test && yarn workspace gameshow-desktop run test",
 		"check": "yarn workspaces run check"
 	}
 }

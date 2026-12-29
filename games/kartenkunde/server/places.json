@@ -1,0 +1,17 @@
+[
+	{ "question": "Wo steht der Eiffelturm?", "location": { "lat": 48.8584, "lng": 2.2945 } },
+	{ "question": "Wo steht das Kolosseum?", "location": { "lat": 41.8902, "lng": 12.4922 } },
+	{ "question": "Wo liegt Machu Picchu?", "location": { "lat": -13.1631, "lng": -72.545 } },
+	{ "question": "Wo stehen die Pyramiden von Gizeh?", "location": { "lat": 29.9792, "lng": 31.1342 } },
+	{ "question": "Wo steht das Opernhaus von Sydney?", "location": { "lat": -33.8568, "lng": 151.2153 } },
+	{ "question": "Wo liegt das Matterhorn?", "location": { "lat": 45.9763, "lng": 7.6586 } },
+	{ "question": "Wo steht die Freiheitsstatue?", "location": { "lat": 40.6892, "lng": -74.0445 } },
+	{ "question": "Wo liegt der Kilimandscharo?", "location": { "lat": -3.0674, "lng": 37.3556 } },
+	{ "question": "Wo steht das Taj Mahal?", "location": { "lat": 27.1751, "lng": 78.0421 } },
+	{ "question": "Wo liegt Reykjavik?", "location": { "lat": 64.1466, "lng": -21.9426 } },
+	{ "question": "Wo steht die Christusstatue von Rio de Janeiro?", "location": { "lat": -22.9519, "lng": -43.2105 } },
+	{ "question": "Wo liegt Kapstadt?", "location": { "lat": -33.9249, "lng": 18.4241 } },
+	{ "question": "Wo liegen die Niagarafälle?", "location": { "lat": 43.0828, "lng": -79.0742 } },
+	{ "question": "Wo liegt der Fuji?", "location": { "lat": 35.3606, "lng": 138.7274 } },
+	{ "question": "Wo steht Stonehenge?", "location": { "lat": 51.1789, "lng": -1.8262 } }
+]

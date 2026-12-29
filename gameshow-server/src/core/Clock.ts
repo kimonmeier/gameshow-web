@@ -22,6 +22,13 @@ export interface Clock {
 
 	/** Cancel everything currently pending. */
 	cancelAll(): void;
+
+	/** Milliseconds a pending timer has left. Stands still while paused. */
+	remaining(handle: TimerHandle): number;
+
+	readonly isPaused: boolean;
+	pause(): void;
+	resume(): void;
 }
 
 /**
@@ -65,10 +72,7 @@ export class ShowClock implements Clock {
 		this.timers.set(handle, entry);
 
 		if (!this.paused) {
-			entry.timeout = setTimeout(() => {
-				this.timers.delete(handle);
-				callback();
-			}, ms);
+			entry.timeout = setTimeout(() => this.fire(handle), ms);
 		}
 
 		return handle;
@@ -88,10 +92,28 @@ export class ShowClock implements Clock {
 		this.timers.delete(handle);
 	}
 
+	/** Runs a due timer. A failing one is logged; it must not stop the server. */
+	private fire(handle: TimerHandle): void {
+		const entry = this.timers.get(handle);
+		this.timers.delete(handle);
+
+		try {
+			entry?.callback();
+		} catch (error) {
+			console.error('Scheduled callback failed:', error);
+		}
+	}
+
 	public cancelAll(): void {
 		for (const handle of [...this.timers.keys()]) {
 			this.cancel(handle);
 		}
+	}
+
+	public remaining(handle: TimerHandle): number {
+		const entry = this.timers.get(handle);
+		if (!entry) return 0;
+		return this.paused ? entry.remaining : Math.max(entry.firesAt - this.now(), 0);
 	}
 
 	public get isPaused(): boolean {
@@ -127,10 +149,7 @@ export class ShowClock implements Clock {
 
 		for (const [handle, entry] of this.timers) {
 			entry.firesAt = now + entry.remaining;
-			entry.timeout = setTimeout(() => {
-				this.timers.delete(handle);
-				entry.callback();
-			}, entry.remaining);
+			entry.timeout = setTimeout(() => this.fire(handle), entry.remaining);
 		}
 	}
 }
@@ -169,8 +188,29 @@ export class FakeClock implements Clock {
 		this.timers.clear();
 	}
 
+	public remaining(handle: TimerHandle): number {
+		return Math.max((this.timers.get(handle)?.firesAt ?? this.current) - this.current, 0);
+	}
+
+	public isPaused = false;
+
+	public pause(): void {
+		this.isPaused = true;
+	}
+
+	public resume(): void {
+		this.isPaused = false;
+	}
+
 	/** Move time forward, firing anything due, in chronological order. */
 	public advance(ms: number): void {
+		if (this.isPaused) {
+			// Wall time passes, timers keep what they had left.
+			this.current += ms;
+			for (const timer of this.timers.values()) timer.firesAt += ms;
+			return;
+		}
+
 		const target = this.current + ms;
 
 		for (;;) {

@@ -1,0 +1,16 @@
+[
+	{ "question": "Wie lang ist der Gotthard-Basistunnel?", "answer": 57.1, "unit": "km", "decimals": 1 },
+	{ "question": "Wie hoch ist der Burj Khalifa in Dubai?", "answer": 828, "unit": "m", "decimals": 0 },
+	{ "question": "Wie viele Zähne hat ein ausgewachsener Hund?", "answer": 42, "unit": "Zähne", "decimals": 0 },
+	{ "question": "Wie tief ist der Bodensee an der tiefsten Stelle?", "answer": 251, "unit": "m", "decimals": 0 },
+	{ "question": "Bei welcher Temperatur schmilzt Gold?", "answer": 1064, "unit": "°C", "decimals": 0 },
+	{ "question": "Wie viele Knochen hat ein erwachsener Mensch?", "answer": 206, "unit": "Knochen", "decimals": 0 },
+	{ "question": "Wie lange dauerte der erste Motorflug der Brüder Wright?", "answer": 12, "unit": "Sekunden", "decimals": 0 },
+	{ "question": "Wie breit ist ein Fussballtor?", "answer": 7.32, "unit": "m", "decimals": 2 },
+	{ "question": "Wie weit ist der Mond im Durchschnitt von der Erde entfernt?", "answer": 384400, "unit": "km", "decimals": 0 },
+	{ "question": "Wie lang war die Titanic?", "answer": 269, "unit": "m", "decimals": 0 },
+	{ "question": "Wie viele Tasten hat ein Klavier?", "answer": 88, "unit": "Tasten", "decimals": 0 },
+	{ "question": "Wie hoch ist das Matterhorn?", "answer": 4478, "unit": "m", "decimals": 0 },
+	{ "question": "Wie lange braucht der Mond für eine Runde um die Erde?", "answer": 27.3, "unit": "Tage", "decimals": 1 },
+	{ "question": "Wie lang ist der Rhein?", "answer": 1233, "unit": "km", "decimals": 0 }
+]

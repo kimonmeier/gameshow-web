@@ -6,37 +6,15 @@ on:
   pull_request:
 
 jobs:
-  verify:
-    runs-on: ubuntu-latest
-
+  pruefen:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: yarn
-
-      - name: Install
-        run: yarn install --frozen-lockfile
-
-      - name: Typecheck shared library
-        run: yarn workspace gameshow-lib run check
-
-      - name: Typecheck server
-        run: yarn workspace gameshow-server run check
-
-      - name: Typecheck client
-        run: yarn workspace gameshow-client run check
-
-      - name: Test server
-        run: yarn workspace gameshow-server run test
-
-      - name: Test client
-        run: yarn workspace gameshow-client run test
-
-      - name: Build client
-        run: yarn workspace gameshow-client run build
-
-      - name: Build server
-        run: yarn workspace gameshow-server run build
+      - run: yarn install --frozen-lockfile
+      - run: yarn run check
+      - run: yarn test
+      - run: yarn build

@@ -1,245 +1,179 @@
 <script lang="ts">
-	import Tabs from '$components/tabs/Tabs.svelte';
-	import App from '$services/GameManager';
-	import GenericTab from '$components/gamemaster/tabs/GenericTab.svelte';
-	import type { TabInfo } from '$components/tabs/Tabs.types';
-	import { isGamemaster } from '$stores/CredentialStore';
-	import { onMount, tick } from 'svelte';
-	import SoundTab from '$lib/components/gamemaster/tabs/SoundTab.svelte';
-	import BuzzerTab from '$lib/components/gamemaster/tabs/BuzzerTab.svelte';
-	import ErrorMessage from '$components/alerts/ErrorMessage.svelte';
-	import { gamesWithGamemasterTab } from '$games/registry';
-	import { player } from '$stores/gamemaster/PlayerStore';
-	import { gameshowStarted } from '$stores/GameStore';
-	import Icon from '@iconify/svelte';
-	import ExportTab from '$components/gamemaster/tabs/ExportTab.svelte';
-	import ImportTab from '$components/gamemaster/tabs/ImportTab.svelte';
-	import ExpertTab from '$components/gamemaster/expert/ExpertTab.svelte';
-	import { expertMode } from '$stores/ExpertStore';
+	import { own, startCamera } from '$lib/camera.svelte';
+	import CameraDialog from '$lib/components/CameraDialog.svelte';
+	import Countdown from '$lib/components/Countdown.svelte';
+	import GamemasterCamera from '$lib/components/GamemasterCamera.svelte';
+	import Lost from '$lib/components/Lost.svelte';
+	import { notice } from '$lib/desk/act.svelte';
+	import FairplayTab from '$lib/desk/FairplayTab.svelte';
+	import GameTab from '$lib/desk/GameTab.svelte';
+	import LibraryTab from '$lib/desk/LibraryTab.svelte';
+	import People from '$lib/desk/People.svelte';
+	import ShowTab from '$lib/desk/ShowTab.svelte';
+	import SoundTab from '$lib/desk/SoundTab.svelte';
+	import TeamsTab from '$lib/desk/TeamsTab.svelte';
+	import TransferTab from '$lib/desk/TransferTab.svelte';
+	import { session } from '$lib/session.svelte';
 
-	/** Survives a page refresh mid-show, but is gone once the tab closes. */
-	const SECRET_STORAGE_KEY = 'gameshow.gamemasterSecret';
-
-	let secret = '';
-	let connected = false;
-	let isConnecting = false;
-	let errors: string | undefined;
-
-	async function connect() {
-		if (isConnecting || secret.length === 0) {
-			return;
-		}
-
-		isConnecting = true;
-		errors = undefined;
-		await tick();
-
-		App.getInstance().startApp({ gamemasterSecret: secret });
-
-		// Either the socket comes up or the handshake is refused; both settle fast.
-		const deadline = Date.now() + 10_000;
-		while (!App.getInstance().isConnected && App.getInstance().connectError == undefined) {
-			if (Date.now() > deadline) {
-				break;
-			}
-			await new Promise((resolve) => setTimeout(resolve, 100));
-		}
-
-		const refusal = App.getInstance().connectError;
-
-		if (refusal?.reason === 'invalid-secret') {
-			errors = 'Das Gamemaster-Passwort ist falsch.';
-			sessionStorage.removeItem(SECRET_STORAGE_KEY);
-		} else if (refusal != undefined || !App.getInstance().isConnected) {
-			// Distinguishing these matters: a stored password is still valid when
-			// the server is simply down, so it must not be thrown away here.
-			errors = 'Server nicht erreichbar. Läuft gameshow-server?';
-		} else {
-			sessionStorage.setItem(SECRET_STORAGE_KEY, secret);
-			$isGamemaster = true;
-			connected = true;
-		}
-
-		isConnecting = false;
-	}
-
-	function signOut() {
-		sessionStorage.removeItem(SECRET_STORAGE_KEY);
-		location.reload();
-	}
-
-	onMount(() => {
-		const stored = sessionStorage.getItem(SECRET_STORAGE_KEY);
-
-		if (stored) {
-			secret = stored;
-			connect();
-		}
-	});
-
-	// Fixed show-wide tabs, then one per game that offers a gamemaster panel.
-	$: tabs = [
-		{ label: 'Generell', value: 'generic', component: GenericTab },
-		{ label: 'Buzzer', value: 'buzzer', component: BuzzerTab },
-		...gamesWithGamemasterTab().map((module) => ({
-			label: module.displayName,
-			value: module.id as string,
-			component: module.gamemasterTab!
-		})),
-		{ label: 'Sound', value: 'sound', component: SoundTab },
-		{ label: 'Export', value: 'export', component: ExportTab },
-		{ label: 'Import', value: 'import', component: ImportTab },
-		...($expertMode ? [{ label: 'Experte', value: 'expert', component: ExpertTab }] : [])
-	] satisfies TabInfo<string>[];
-
-	let activeTab = 'generic';
-
-	// Leaving expert mode while its tab is open would show an empty panel.
-	$: if (!$expertMode && activeTab === 'expert') {
-		activeTab = 'generic';
-	}
+	const view = $derived(session.view);
+	const desk = $derived(view?.desk);
+	const TABS = [
+		['show', 'Show'],
+		['teams', 'Teams'],
+		['fairplay', 'Fairplay'],
+		['sound', 'Ton und Buzzer'],
+		['library', 'Bibliothek'],
+		['transfer', 'Import und Export'],
+	] as const;
+	let tab = $state('show');
+	const game = $derived(desk?.games.find(({ id }) => tab === `game-${id}`));
+	const alarm = $derived(!!desk && Object.values(desk.status).some(({ light }) => light === 'red'));
+	const title = $derived(game?.name ?? TABS.find(([id]) => id === tab)?.[1] ?? 'Show');
 </script>
 
-<svelte:head>
-	<title>Gameshow · Gamemaster</title>
-</svelte:head>
+<svelte:head><title>Gameshow · Gamemaster</title></svelte:head>
 
-{#if connected}
-	<div class="stage flex h-screen flex-col">
-		<header
-			class="navbar sticky top-0 z-30 min-h-0 border-b border-base-content/10 bg-base-200/80 px-4 py-2 backdrop-blur-md"
-		>
-			<div class="flex-1 items-center gap-3">
-				<div
-					class="flex h-9 w-9 items-center justify-center rounded-btn bg-primary/15 text-primary ring-1 ring-primary/25"
-				>
-					<Icon icon="mdi:tune-vertical-variant" width="20" />
-				</div>
-				<div class="leading-tight">
-					<div class="text-sm font-semibold">Gamemaster</div>
-					<div class="text-xs text-base-content/45">Steuerpult</div>
-				</div>
-			</div>
-
-			<div class="flex flex-none items-center gap-2">
-				<div class="badge badge-ghost gap-1.5 border-base-content/15 py-3 font-medium">
-					<Icon icon="mdi:account-group-outline" width="15" />
-					{$player.length}
-					{$player.length === 1 ? 'Spieler' : 'Spieler'}
-				</div>
-
-				<div
-					class="badge gap-1.5 py-3 font-medium {$gameshowStarted
-						? 'badge-success'
-						: 'badge-ghost border-base-content/15'}"
-				>
-					<span
-						class="inline-block h-1.5 w-1.5 rounded-full {$gameshowStarted
-							? 'animate-pulse bg-success-content'
-							: 'bg-base-content/40'}"
-					/>
-					{$gameshowStarted ? 'Show läuft' : 'Bereit'}
-				</div>
-
-				<label
-					class="flex cursor-pointer items-center gap-2 rounded-btn px-2.5 py-1.5 transition-colors hover:bg-base-content/5"
-					title="Manuelle Überschreibungen freischalten"
-				>
-					<Icon
-						icon="mdi:wrench-outline"
-						width="16"
-						class={$expertMode ? 'text-warning' : 'text-base-content/40'}
-					/>
-					<span class="hidden text-xs font-medium text-base-content/70 lg:inline">Experte</span>
-					<input
-						type="checkbox"
-						class="toggle toggle-warning toggle-sm"
-						checked={$expertMode}
-						on:change={() => expertMode.toggle()}
-					/>
-				</label>
-
-				<a href="/?public" target="_blank" rel="noreferrer" class="btn btn-ghost btn-sm gap-2 normal-case">
-					<Icon icon="mdi:monitor-eye" width="18" />
-					<span class="hidden sm:inline">Bühne</span>
-				</a>
-
-				<button class="btn btn-ghost btn-sm gap-2 normal-case" on:click={signOut}>
-					<Icon icon="mdi:logout-variant" width="18" />
-					<span class="hidden sm:inline">Abmelden</span>
+{#if view && desk}
+	<div class="desk">
+		<nav>
+			<div class="camera"><GamemasterCamera {view} /></div>
+			{#if own.status === 'failed'}
+				<p class="error">Deine Kamera sendet nicht.</p>
+				<button type="button" class="small" onclick={() => startCamera(view.gamemaster.camera)}>
+					Erneut versuchen
 				</button>
-			</div>
-		</header>
-
-		<main class="min-h-0 flex-1 overflow-hidden px-4 py-4">
-			<div class="mx-auto flex h-full max-w-6xl flex-col">
-				<Tabs items={tabs} bind:activeTabValue={activeTab} />
-			</div>
-		</main>
-	</div>
-{:else}
-	<div class="stage flex min-h-screen items-center justify-center p-4">
-		<div class="w-full max-w-md animate-rise-in">
-			<div class="mb-8 text-center">
-				<div
-					class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-box bg-primary/15 text-primary ring-1 ring-primary/25"
+			{:else if own.status === 'live' || view.gamemaster.link}
+				<p class="live">Du bist im Bild</p>
+			{:else}
+				<p class="muted">{own.status === 'starting' ? 'Kamera startet …' : 'Ohne Kamera'}</p>
+			{/if}
+			{#if !view.gamemaster.link}<CameraDialog stream={view.gamemaster.camera} />{/if}
+			{#each TABS as [id, label] (id)}
+				<button type="button" class={[tab === id && 'on']} onclick={() => (tab = id)}>
+					{label}{#if id === 'fairplay' && alarm}<i title="Hinschauen"></i>{/if}
+				</button>
+			{/each}
+			<h3 class="muted">Spiele</h3>
+			{#each desk.games as { id, name } (id)}
+				<button
+					type="button"
+					class={[tab === `game-${id}` && 'on']}
+					onclick={() => (tab = `game-${id}`)}
 				>
-					<Icon icon="mdi:shield-key-outline" width="34" />
-				</div>
-				<h1 class="font-display text-4xl tracking-wide">Gamemaster</h1>
-				<p class="mt-2 text-sm text-base-content/55">
-					Nur mit Passwort. Ohne kann niemand die Show steuern.
-				</p>
-			</div>
-
-			<div class="glass-panel p-6 sm:p-8">
-				<form class="flex flex-col gap-4" on:submit|preventDefault={connect}>
-					<label class="form-control w-full">
-						<div class="label pb-1">
-							<span class="label-text font-medium">Passwort</span>
-						</div>
-						<div class="relative">
-							<span
-								class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-base-content/35"
-							>
-								<Icon icon="mdi:lock-outline" width="18" />
-							</span>
-							<input
-								class="input input-bordered w-full bg-base-100/60 pl-10 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
-								type="password"
-								autocomplete="current-password"
-								placeholder="••••••••"
-								disabled={isConnecting}
-								bind:value={secret}
-							/>
-						</div>
-					</label>
-
-					<button
-						class="btn btn-primary mt-2 w-full gap-2 normal-case shadow-glow"
-						type="submit"
-						disabled={isConnecting || secret.length === 0}
-					>
-						{#if isConnecting}
-							<span class="loading loading-spinner loading-sm" />
-							Verbinde…
-						{:else}
-							<Icon icon="mdi:login-variant" width="20" />
-							Verbinden
-						{/if}
-					</button>
-				</form>
-
-				{#if errors}
-					<div class="mt-4">
-						<ErrorMessage message={errors} title="Anmeldung fehlgeschlagen" />
-					</div>
-				{/if}
-			</div>
-
-			<p class="mt-6 text-center text-xs text-base-content/35">
-				Gesetzt über <code class="rounded bg-base-content/10 px-1.5 py-0.5">GAMEMASTER_SECRET</code>
-			</p>
-		</div>
+					{name}
+				</button>
+			{/each}
+		</nav>
+		<main>
+			<header>
+				<h1>{title}</h1>
+				<Countdown {view} />
+			</header>
+			{#if game}
+				{#key game.id}<GameTab {game} />{/key}
+			{:else if tab === 'teams'}<TeamsTab {view} />
+			{:else if tab === 'fairplay'}<FairplayTab {view} />
+			{:else if tab === 'sound'}<SoundTab {view} />
+			{:else if tab === 'library'}<LibraryTab {view} />
+			{:else if tab === 'transfer'}<TransferTab {view} />
+			{:else}<ShowTab {view} />{/if}
+		</main>
+		<div class="side"><People {view} /></div>
 	</div>
+	{#if notice.text}
+		<div class={['toast', notice.bad && 'bad']} role="status">{notice.text}</div>
+	{/if}
+	<Lost {view} />
 {/if}
+
+<style>
+	.desk {
+		display: grid;
+		grid-template-columns: 14rem minmax(0, 1fr) 17rem;
+		height: 100vh;
+	}
+	nav,
+	.side {
+		overflow-y: auto;
+		padding: 1rem;
+		background: #13101f;
+	}
+	nav {
+		display: grid;
+		gap: 0.15rem;
+		align-content: start;
+	}
+	nav button:not(.small) {
+		justify-content: start;
+		background: none;
+		font-weight: 500;
+		text-align: left;
+	}
+	nav button.on {
+		background: var(--panel-2);
+		font-weight: 700;
+	}
+	nav h3 {
+		margin: 0.9rem 0 0.2rem 1rem;
+		font-size: 0.9rem;
+	}
+	nav p {
+		margin: 0.4rem 0 0.8rem;
+		font-size: 0.9rem;
+		text-align: center;
+	}
+	/* Bleibt auch beim Scrollen im Bild. */
+	.camera {
+		position: sticky;
+		top: 0;
+		z-index: 1;
+		margin-bottom: 0.6rem;
+		aspect-ratio: 16 / 10;
+		border-radius: 1.1rem;
+		box-shadow: 0 0 0 0.6rem #13101f;
+	}
+	.live {
+		color: var(--gold);
+	}
+	i {
+		width: 0.7rem;
+		height: 0.7rem;
+		border-radius: 50%;
+		background: var(--bad);
+	}
+	main {
+		overflow-y: auto;
+		padding: 1.2rem 1.5rem 3rem;
+	}
+	header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		min-height: 4.6rem;
+	}
+	h1 {
+		font: 400 2.1rem/1.1 var(--font-show);
+	}
+	.toast {
+		position: fixed;
+		bottom: 1.2rem;
+		left: 50%;
+		z-index: 5;
+		max-width: min(40rem, 90vw);
+		padding: 0.7rem 1.3rem;
+		transform: translateX(-50%);
+		border-radius: 0.8rem;
+		background: var(--good);
+		color: #022c22;
+		font-weight: 650;
+	}
+	.toast.bad {
+		background: var(--bad);
+		color: #3f0713;
+	}
+	@media (max-width: 1100px) {
+		.desk {
+			grid-template-columns: 11rem minmax(0, 1fr) 14rem;
+		}
+	}
+</style>

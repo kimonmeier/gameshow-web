@@ -2,34 +2,29 @@
 	"name": "gameshow-server",
 	"version": "1.0.0",
 	"private": true,
-	"description": "Authoritative gameshow server",
-	"main": "src/index.ts",
+	"type": "module",
+	"description": "Show-Server: entscheidet alles, die Apps zeigen nur an",
+	"exports": { "./testing": "./src/testing.ts" },
 	"scripts": {
-		"dev": "nodemon",
-		"build": "esbuild ./src/index.ts --bundle --platform=node --target=node18.5.0 --outfile=dist/index.js",
+		"dev": "node build.mjs --watch",
+		"build": "node build.mjs",
+		"start": "node dist/index.mjs",
 		"check": "tsc --noEmit",
 		"test": "vitest run",
-		"test:watch": "vitest",
-		"publish:bin": "yarn run build && pkg dist/index.js -t node18-linux"
-	},
-	"keywords": [],
-	"author": "",
-	"license": "ISC",
-	"devDependencies": {
-		"@types/node": "^20.2.5",
-		"esbuild": "^0.21.5",
-		"nodemon": "^2.0.22",
-		"pkg": "^5.8.1",
-		"socket.io-client": "^4.8.3",
-		"ts-node": "^10.9.1",
-		"tsconfig-paths": "^4.2.0",
-		"typescript": "^5.0.4",
-		"vite-tsconfig-paths": "^4.3.2",
-		"vitest": "^1.6.0"
+		"test:watch": "vitest"
 	},
 	"dependencies": {
-		"@danielemariani/ts-event-bus": "^1.2.0",
 		"dotenv": "^17.4.2",
-		"socket.io": "^4.8.1"
+		"gameshow-lib": "3.0.0",
+		"gameshow-sdk": "1.0.0",
+		"socket.io": "^4.8.4",
+		"zod": "^4.0.0"
+	},
+	"devDependencies": {
+		"@types/node": "^22.0.0",
+		"esbuild": "^0.25.0",
+		"socket.io-client": "^4.8.4",
+		"typescript": "^5.6.0",
+		"vitest": "^3.0.0"
 	}
 }

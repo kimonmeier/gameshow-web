@@ -1,0 +1,1 @@
+Ich lese eine Frage vor. Wer die Antwort weiss, drückt die Leertaste und sagt sie laut. {Im Team dürfen beide buzzern, wer buzzert, antwortet allein.} Jede richtige Antwort gibt einen Punkt. Wer zuerst [toWin|Punkt|Punkte] hat, gewinnt.

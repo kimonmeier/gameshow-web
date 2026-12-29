@@ -1,212 +1,294 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { page } from '$app/stores';
-	import App from '$services/GameManager';
-	import { currentPlayerId, isLoggedIn } from '$stores/CredentialStore';
-	import ErrorMessage from '$components/alerts/ErrorMessage.svelte';
-	import Icon from '@iconify/svelte';
+	import { page } from '$app/state';
+	import DevicePicker from '$lib/components/DevicePicker.svelte';
+	import UpdateNotice from '$lib/components/UpdateNotice.svelte';
+	import { desktop } from '$lib/desktop';
+	import { recall, remember } from '$lib/memory';
+	import { REASONS, session, toServerUrl, type Entry } from '$lib/session.svelte';
+	import type { FairplayLevel, Role } from 'gameshow-lib/protocol';
+	import { onMount } from 'svelte';
 
-	let errors: string | undefined;
-	let link: string;
-	let username: string;
-	let isLoading = false;
+	const ROLES: { value: Role; label: string }[] = [
+		{ value: 'player', label: 'Mitspielen' },
+		{ value: 'gamemaster', label: 'Gamemaster' },
+		{ value: 'stage', label: 'Bühne' },
+	];
+	const TARGET: Record<Role, string> = {
+		player: '/spielen',
+		gamemaster: '/gamemaster',
+		stage: '/buehne',
+	};
+	const SECRET_LABEL: Record<Role, string> = {
+		player: 'Beitrittscode',
+		gamemaster: 'Passwort',
+		stage: 'Bühnen-Schlüssel',
+	};
+	const NOTICE: Record<FairplayLevel, string[]> = {
+		relaxed: ['In dieser Show meldet die App nichts über dich.'],
+		normal: [
+			'wenn du während einer Runde das Spielfenster verlässt und wie lange, nie wohin',
+			'wenn du etwas in ein Antwortfeld einfügst',
+			'wenn deine Kamera ausfällt oder deine Leitung beim Buzzern stockt',
+		],
+		strict: [
+			'wenn du während einer Runde das Spielfenster verlässt und wie lange, nie wohin',
+			'wenn du etwas in ein Antwortfeld einfügst',
+			'wenn deine Kamera ausfällt oder deine Leitung beim Buzzern stockt',
+			'Die App läuft im Vollbild, dein Handy filmt als Raumkamera Hände und Bildschirm',
+		],
+	};
 
-	async function login() {
-		if (isLoading) {
+	let role = $state<Role>(recall('rolle', 'player', true));
+	let address = $state(recall('server', '', true));
+	let name = $state(recall('name', '', true));
+	let secret = $state('');
+	let consent = $state(false);
+	let busy = $state(false);
+	let level = $state<FairplayLevel | null>(null);
+	let reached = $state(false);
+	let local = $state<{ url: string; secret: string; addresses: string[] } | null>(null);
+	let problem = $state('');
+	let beta = $state(false);
+
+	const server = $derived(toServerUrl(address));
+	/** Noch reservierter Platz auf diesem Server. */
+	const seat = $derived(role === 'player' ? session.savedToken(server) : null);
+	const needsAddress = $derived(!!desktop && !address.trim());
+
+	// Fragt den Server, was er meldet, damit der Hinweis vor dem Beitritt stimmt.
+	$effect(() => {
+		const url = server;
+		reached = false;
+		level = null;
+		if (needsAddress) return;
+		const abort = new AbortController();
+		const timer = setTimeout(async () => {
+			try {
+				const answer = await fetch(`${url}/api/hallo`, { signal: abort.signal });
+				level = ((await answer.json()) as { fairplay: FairplayLevel }).fairplay;
+				reached = true;
+			} catch {
+				/* Beim Verbinden kommt die verständliche Meldung. */
+			}
+		}, 300);
+		return () => {
+			clearTimeout(timer);
+			abort.abort();
+		};
+	});
+
+	async function connect(entry: Entry, url = server) {
+		if (busy) return;
+		busy = true;
+		remember('rolle', role, true);
+		remember('server', address, true);
+		remember('name', name, true);
+		const ending = await session.connect(url, entry);
+		busy = false;
+		if (!ending) {
+			// Nach einem Neuladen ist man ohne Eingabe wieder drin.
+			if (role !== 'player') remember(`zugang.${role}`, { url, secret: entry.secret });
+			await goto(TARGET[role]);
+		} else if (role !== 'player') remember(`zugang.${role}`, null);
+	}
+
+	function submit(event: Event) {
+		event.preventDefault();
+		void connect(
+			role === 'player' ? { role, secret, name, consent } : { role, secret: secret.trim() },
+		);
+	}
+	const back = () => connect({ role: 'player', token: seat! });
+
+	async function startLocal() {
+		problem = '';
+		busy = true;
+		try {
+			local = await desktop!.startLocalServer();
+		} catch (error) {
+			problem = (error as Error).message.replace(/^Error invoking.*?: (Error: )?/, '');
+			busy = false;
 			return;
 		}
-
-		isLoading = true;
-
-		await tick();
-
-		const connected = await openConnection();
-
-		if (!connected) {
-			errors =
-				'Beim Verbinden mit dem Server ist ein Fehler aufgetreten, bitte versuche es erneut!';
-		} else {
-			errors = undefined;
-
-			App.getInstance().requireSocket().emit(
-				'PLAYER_CONNECTING',
-				username,
-				link,
-				(playerId, rejoinToken) => {
-					currentPlayerId.set(playerId!);
-					// Keeps the seat and score if the browser drops or refreshes.
-					App.getInstance().rememberRejoinToken(rejoinToken);
-					$isLoggedIn = true;
-
-					// Go straight to the stage. Waiting here would strand anyone who
-					// joins after the show already started, since SHOW_STARTED - the
-					// only other thing that navigates - has long since fired.
-					goto('/play');
-				}
-			);
-		}
-
-		isLoading = false;
-	}
-
-	async function openConnection(): Promise<boolean> {
-		App.getInstance().startApp();
-
-		while (!App.getInstance().isConnected) {
-			await new Promise((resolve) => setTimeout(resolve, 1000));
-		}
-
-		return App.getInstance().isConnected;
-	}
-
-	/** Reclaim an existing seat before offering the login form. */
-	async function tryRejoin(): Promise<boolean> {
-		const token = App.getInstance().rejoinToken;
-
-		if (!token) {
-			return false;
-		}
-
-		if (!(await openConnection())) {
-			return false;
-		}
-
-		return new Promise<boolean>((resolve) => {
-			App.getInstance().requireSocket().emit('PLAYER_REJOINING', token, (playerId) => {
-				if (!playerId) {
-					// The grace period expired; fall back to a normal login.
-					App.getInstance().forgetRejoinToken();
-					resolve(false);
-					return;
-				}
-
-				currentPlayerId.set(playerId);
-				$isLoggedIn = true;
-				resolve(true);
-			});
-		});
+		busy = false;
+		session.localAddresses = local.addresses;
+		role = 'gamemaster';
+		await connect({ role: 'gamemaster', secret: local.secret }, local.url);
 	}
 
 	onMount(() => {
-		if ($isLoggedIn) {
-			goto('/play');
+		void desktop?.getBeta().then((on) => (beta = on));
+		// Die Bühne in OBS: /?buehne=SCHLÜSSEL verbindet ohne Klick.
+		const key = page.url.searchParams.get('buehne');
+		if (key) {
+			role = 'stage';
+			const tryStage = async () => {
+				await connect({ role: 'stage', secret: key });
+				if (session.ending === 'UNREACHABLE') setTimeout(tryStage, 1_000);
+			};
+			return void tryStage();
+		}
+		if (session.ending) return;
+		if (role === 'player') {
+			if (seat) void back();
 			return;
 		}
-
-		if (!$page.url.searchParams.has('public')) {
-			isLoading = true;
-			tryRejoin().then((rejoined) => {
-				isLoading = false;
-				if (rejoined) {
-					goto('/play');
-				}
-			});
-		}
-
-		if ($page.url.searchParams.has('public')) {
-			openConnection().then((isConnected) => {
-				if (!isConnected) {
-					return;
-				}
-
-				$isLoggedIn = true;
-
-				tick().then(() => {
-					goto('/public');
-				});
-			});
-		}
+		const saved = recall<{ url: string; secret: string } | null>(`zugang.${role}`, null);
+		if (saved && !desktop) void connect({ role, secret: saved.secret }, saved.url);
 	});
 </script>
 
-<svelte:head>
-	<title>Gameshow · Login</title>
-</svelte:head>
+<svelte:head><title>Gameshow</title></svelte:head>
 
-<div class="stage flex min-h-screen items-center justify-center p-4">
-	<div class="w-full max-w-md animate-rise-in">
-		<div class="mb-8 text-center">
-			<div
-				class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-box bg-primary/15 text-primary ring-1 ring-primary/25"
-			>
-				<Icon icon="mdi:trophy-variant-outline" width="34" />
+<div class="page">
+	<h1>Gameshow</h1>
+
+	{#if session.ending === 'UPDATE_REQUIRED'}
+		<UpdateNotice required />
+	{:else}
+		<UpdateNotice />
+		<form class="panel" onsubmit={submit}>
+			<div class="roles" role="radiogroup" aria-label="Rolle">
+				{#each ROLES as { value, label } (value)}
+					<label class={[role === value && 'chosen']}>
+						<input type="radio" name="role" {value} bind:group={role} />{label}
+					</label>
+				{/each}
 			</div>
-			<h1 class="font-display text-4xl tracking-wide">Gameshow</h1>
-			<p class="mt-2 text-sm text-base-content/55">
-				Melde dich an, um als Spieler teilzunehmen.
-			</p>
-		</div>
 
-		<div class="glass-panel p-6 sm:p-8">
-			<form class="flex flex-col gap-4" on:submit|preventDefault={login}>
-				<label class="form-control w-full">
-					<div class="label pb-1">
-						<span class="label-text font-medium">Name</span>
-					</div>
-					<div class="relative">
-						<span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-base-content/35">
-							<Icon icon="mdi:account-outline" width="18" />
-						</span>
-						<input
-							class="input input-bordered w-full bg-base-100/60 pl-10 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
-							type="text"
-							placeholder="Dein Anzeigename"
-							autocomplete="nickname"
-							disabled={isLoading}
-							bind:value={username}
-						/>
-					</div>
+			{#if desktop || address}
+				<label>
+					Serveradresse
+					<input bind:value={address} placeholder="show.example.ch" autocomplete="off" />
 				</label>
-
-				<label class="form-control w-full">
-					<div class="label pb-1">
-						<span class="label-text font-medium">Webcam Link</span>
-					</div>
-					<div class="relative">
-						<span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-base-content/35">
-							<Icon icon="mdi:video-outline" width="18" />
-						</span>
-						<input
-							class="input input-bordered w-full bg-base-100/60 pl-10 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
-							type="url"
-							placeholder="https://vdo.ninja/?view=..."
-							disabled={isLoading}
-							bind:value={link}
-						/>
-					</div>
-					<div class="label pt-1">
-						<span class="label-text-alt text-base-content/45">
-							Wird als dein Kamerabild in der Show eingebunden.
-						</span>
-					</div>
-				</label>
-
-				<button
-					class="btn btn-primary mt-2 w-full gap-2 normal-case shadow-glow"
-					type="submit"
-					disabled={isLoading || !username}
-				>
-					{#if isLoading}
-						<span class="loading loading-spinner loading-sm" />
-						Verbinde…
-					{:else}
-						<Icon icon="mdi:login-variant" width="20" />
-						Beitreten
-					{/if}
-				</button>
-			</form>
-
-			{#if errors}
-				<div class="mt-4">
-					<ErrorMessage message={errors} />
-				</div>
 			{/if}
-		</div>
 
-		<p class="mt-6 text-center text-xs text-base-content/35">
-			Du bist der Moderator?
-			<a href="/gamemaster" class="link link-hover font-medium text-primary">Zum Gamemaster-Panel</a>
-		</p>
-	</div>
+			{#if seat}
+				<p>Dein Platz auf diesem Server ist noch reserviert.</p>
+				<button type="button" class="main" disabled={busy} onclick={back}>Weiterspielen</button>
+			{:else}
+				{#if role === 'player'}
+					<label>
+						Dein Name
+						<input bind:value={name} maxlength="40" autocomplete="nickname" required />
+					</label>
+				{/if}
+				<label>
+					{SECRET_LABEL[role]}
+					<input
+						type={role === 'gamemaster' ? 'password' : 'text'}
+						bind:value={secret}
+						class={[role === 'player' && 'code']}
+						autocomplete="off"
+						required
+					/>
+				</label>
+				{#if role !== 'stage'}<DevicePicker />{/if}
+				{#if role === 'player'}
+					<div class="notice">
+						{#if level === 'relaxed'}
+							<p>{NOTICE.relaxed[0]}</p>
+						{:else}
+							<p>Die App meldet dem Gamemaster in dieser Show:</p>
+							<ul>
+								{#each NOTICE[level ?? 'normal'] as line (line)}<li>{line}</li>{/each}
+							</ul>
+							<p>Nach der Show löscht der Server die Meldungen. Nichts wird aufgenommen.</p>
+						{/if}
+						<label class="check">
+							<input type="checkbox" bind:checked={consent} required />Einverstanden
+						</label>
+					</div>
+				{/if}
+				<button type="submit" class="main" disabled={busy || needsAddress}>
+					{busy ? 'Verbinde …' : role === 'player' ? 'Beitreten' : 'Verbinden'}
+				</button>
+			{/if}
+
+			{#if problem || session.ending}
+				<p class="error" role="alert">{problem || REASONS[session.ending!]}</p>
+			{/if}
+		</form>
+
+		{#if desktop}
+			<button type="button" disabled={busy} onclick={startLocal}>Show auf diesem PC starten</button>
+			<p class="muted small">Zum Proben im Heimnetz. Version {desktop.version}</p>
+			<label class="check small">
+				<input type="checkbox" bind:checked={beta} onchange={() => desktop?.setBeta(beta)} />Neue
+				Versionen zuerst testen (Beta)
+			</label>
+		{/if}
+	{/if}
 </div>
+
+<style>
+	.page {
+		display: grid;
+		gap: 1rem;
+		justify-items: center;
+		align-content: center;
+		min-height: 100vh;
+		padding: 2rem 1rem;
+		background:
+			radial-gradient(ellipse 50% 70% at 0% 40%, #a855f733, transparent),
+			radial-gradient(ellipse 50% 70% at 100% 60%, #22d3ee26, transparent);
+	}
+	h1 {
+		color: #fff;
+		font: 400 4rem/1 var(--font-show);
+		text-shadow: 0 0 40px var(--violet);
+	}
+	form {
+		width: min(38rem, 100%);
+	}
+	.roles {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 0.4rem;
+		padding: 0.3rem;
+		border-radius: 0.9rem;
+		background: #0f0d17;
+	}
+	.roles label {
+		display: grid;
+		place-items: center;
+		min-height: 2.5rem;
+		border-radius: 0.7rem;
+		cursor: pointer;
+	}
+	.roles input {
+		position: absolute;
+		opacity: 0;
+	}
+	.roles .chosen {
+		background: var(--violet);
+	}
+	.roles label:focus-within {
+		outline: 3px solid var(--gold);
+	}
+	.code {
+		text-transform: uppercase;
+		letter-spacing: 0.15em;
+	}
+	.notice {
+		display: grid;
+		gap: 0.5rem;
+		font-size: 0.95rem;
+	}
+	ul {
+		margin: 0;
+		padding-left: 1.2rem;
+	}
+	.check {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+	}
+	.small {
+		font-size: 0.9rem;
+	}
+	.page > :global(.panel) {
+		width: min(38rem, 100%);
+	}
+</style>

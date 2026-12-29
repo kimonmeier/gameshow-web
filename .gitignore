@@ -13,3 +13,9 @@ dist
 
 # Dieses Projekt nutzt Yarn
 package-lock.json
+
+# Schlüssel dieses Rechners, Pakete und Daten des Servers
+.keys
+data
+release
+.cache

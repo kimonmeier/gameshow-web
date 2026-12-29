@@ -1,0 +1,32 @@
+appId: ch.gameshow.desktop
+productName: Gameshow
+directories:
+  output: release
+files:
+  - dist/**
+  # Alles ist schon in dist gebündelt.
+  - '!node_modules'
+extraResources:
+  - from: ../gameshow-client/build
+    to: ui
+  - from: ../gameshow-server/dist
+    to: server
+  - from: ../games/dist
+    to: games
+    filter: ['*.gsgame']
+# Es gibt keine nativen Module, die pro Electron-Version neu gebaut werden müssten.
+npmRebuild: false
+electronLanguages: [de, en-US]
+win:
+  target: nsis
+  icon: assets/icon.png
+nsis:
+  oneClick: true
+  perMachine: false
+  artifactName: Gameshow-Setup-${version}.${ext}
+publish:
+  provider: github
+  owner: kimonmeier
+  repo: gameshow-web
+  # Erst als Entwurf: Freigegeben wird von Hand auf GitHub.
+  releaseType: draft

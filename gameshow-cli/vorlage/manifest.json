@@ -1,0 +1,8 @@
+{
+	"id": "NEUES_SPIEL",
+	"name": "NEUES_SPIEL",
+	"version": "0.1.0",
+	"description": "Ein Satz für die Spielauswahl.",
+	"apiVersion": 1,
+	"highlights": ["Frage lesen", "Leertaste drücken", "[toWin|Punkt gewinnt|Punkte gewinnen]"]
+}

@@ -1,0 +1,42 @@
+name: Release
+
+# Ein Tag wie v1.0.0 oder v1.1.0-beta.1 baut Installer, Spiele und Server.
+# Das Ergebnis liegt als Entwurf unter Releases und geht erst nach dem Freigeben an die Apps.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    env:
+      RELEASE: '1'
+      GSGAME_KEY: ${{ secrets.GSGAME_KEY }}
+      SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: yarn
+      - run: yarn install --frozen-lockfile
+      - name: Tag und Version vergleichen
+        shell: bash
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./gameshow-desktop/package.json').version")"
+      - run: yarn run check
+      - run: yarn test
+      - run: yarn build
+      - run: yarn workspace gameshow-desktop electron-builder --win --publish always
+      - name: Spiele und Server anhängen
+        shell: bash
+        run: |
+          mkdir -p paket/spiele
+          cp gameshow-server/dist/index.mjs paket/server.mjs
+          cp .env.example paket/
+          cp games/dist/*.gsgame paket/spiele/
+          7z a "gameshow-server-$GITHUB_REF_NAME.zip" ./paket/*
+          gh release upload "$GITHUB_REF_NAME" games/dist/*.gsgame "gameshow-server-$GITHUB_REF_NAME.zip" --clobber
