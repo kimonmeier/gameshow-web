@@ -1,0 +1,7 @@
+{
+	"id": "hinweis-quiz",
+	"name": "Hinweis-Quiz",
+	"version": "1.0.0",
+	"description": "Jeden Hinweis verdient man sich mit einer Quizfrage. Welcher Begriff wird gesucht?",
+	"apiVersion": 1
+}
