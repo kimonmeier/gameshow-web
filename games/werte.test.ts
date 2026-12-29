@@ -71,7 +71,7 @@ describe('Korrigieren', () => {
 		const table = await start('buchstabenraten');
 		table.set('game', { entry: { hint: 'Stadt', word: 'Bern' } });
 		table.set('game', { shown: [true, false, false, true] });
-		expect(table.stage().text).toBe('bn');
+		expect(table.stage().text).toBe('Bn');
 		expect(table.master().word).toBe('Bern');
 	});
 
