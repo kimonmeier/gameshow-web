@@ -136,4 +136,14 @@
 		display: grid;
 		place-items: center;
 	}
+	/* Neben der linken Kamera, damit der Hinweis nie auf dem Spiel liegt. */
+	.tall .extra {
+		position: absolute;
+		bottom: 1.2rem;
+		left: calc(var(--side) + 1.6rem);
+		font-size: 0.9rem;
+	}
+	.tall .two {
+		grid-column: 3;
+	}
 </style>

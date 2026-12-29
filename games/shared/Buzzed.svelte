@@ -11,7 +11,8 @@
 		border-radius: 2em;
 		background: var(--c);
 		color: #0f0d17;
-		font-size: clamp(1rem, 5cqmin, 2.4rem);
+		font-size: var(--buzzed, clamp(1rem, 5cqmin, 2.4rem));
+		line-height: 1.2;
 		animation: pop 0.25s cubic-bezier(0.2, 1.6, 0.4, 1);
 	}
 	@keyframes pop {
