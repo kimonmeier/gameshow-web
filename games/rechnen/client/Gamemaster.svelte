@@ -17,7 +17,9 @@
 		: view.task
 			? `Rechnung ${view.number}`
 			: 'Bereit für die erste Rechnung'}
-	note={`Gespielt wird bis ${view.toWin}`}
+	note={view.step === 'closed'
+		? 'Die Zeit ist um.'
+		: `Noch ${view.left} ${view.left === 1 ? 'Rechnung' : 'Rechnungen'}, gespielt wird bis ${view.toWin}`}
 >
 	{#if view.task && view.solution}
 		<p>Lösung: <b>{format(view.task, view.solution)} = {number(view.task.target)}</b></p>
@@ -38,10 +40,14 @@
 	{#snippet actions()}
 		{#if view.step === 'buzzed'}
 			<Button kind="main" onclick={() => ctx.send('CHECK')}>Nachrechnen</Button>
-		{:else if view.step === 'open'}
-			<Button onclick={() => ctx.send('SKIP')}>Auflösen</Button>
+		{:else if view.step === 'open' || view.step === 'closed'}
+			<Button kind={view.step === 'closed' ? 'main' : 'plain'} onclick={() => ctx.send('SKIP')}>
+				Lösung zeigen
+			</Button>
 		{:else}
-			<Button kind="main" onclick={() => ctx.send('NEXT')}>Nächste Rechnung</Button>
+			<Button kind="main" disabled={view.step === 'checking'} onclick={() => ctx.send('NEXT')}>
+				{view.left ? 'Nächste Rechnung' : 'Spiel beenden, keine Rechnungen mehr'}
+			</Button>
 		{/if}
 	{/snippet}
 </Desk>

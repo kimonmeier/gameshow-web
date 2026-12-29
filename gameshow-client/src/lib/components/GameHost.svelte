@@ -13,12 +13,16 @@
 
 	const hash = $derived(view.game?.hash ?? '');
 	const loaded = $derived(games.ready[hash]);
-	const hasView = $derived(view.game?.view != null);
+	/** Die Vorschau am Pult zeigt genau das Bild der Bühne, nie die Lösungen. */
+	const preview = $derived(view.role === 'gamemaster' && part === 'stage');
+	const current = $derived(preview ? view.desk!.picture : view.game?.view);
+	const hasView = $derived(current != null);
+	const seated = $derived(view.people.some((person) => person.id === view.me && person.team));
 	const listeners = new Set<(state: GameState<unknown>) => void>();
 	let failure = $state('');
 
 	const toState = (): GameState<unknown> => ({
-		view: view.game!.view,
+		view: current,
 		teams: view.teams.map((team) => ({ ...team, points: team.gamePoints })),
 		people: view.people.filter((person) => person.team),
 		turn: view.turn,
@@ -37,8 +41,9 @@
 
 	function mount(element: HTMLElement, current: typeof loaded, currentPart: typeof part) {
 		const ctx: ClientContext = {
-			role: view.role,
-			me: view.me,
+			// Auf der Bank gibt es nichts einzugeben.
+			role: preview || (view.role === 'player' && !seated) ? 'stage' : view.role,
+			me: seated ? view.me : null,
 			subscribe: (listener) => {
 				listener(toState());
 				listeners.add(listener);
@@ -85,8 +90,6 @@
 	{#if failure}<p class="error">{failure}</p>{/if}
 {:else if hash && !loaded}
 	<p class="wait muted">Das Spiel wird geladen …</p>
-{:else if view.phase === 'game' && view.role === 'player'}
-	<p class="wait muted">Du sitzt gerade auf der Bank.</p>
 {/if}
 
 <style>

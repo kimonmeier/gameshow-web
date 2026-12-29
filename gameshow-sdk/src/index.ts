@@ -43,6 +43,15 @@ export interface RoundOptions {
 	mute?: 'opponents' | 'everyone';
 }
 
+/**
+ * Töne für alle. Bei `right` und `wrong` leuchtet dazu der Rand des Bilds grün oder rot.
+ * `question`: Eine Runde beginnt. `letter`: Ein Buchstabe wird getippt. `flip`: Eine Karte
+ * dreht sich. `place`: Etwas wird abgelegt. `lock`: Jemand legt sich fest. `reveal`: Eine
+ * Antwort erscheint. `suspense`: Trommelwirbel vor der Auflösung.
+ */
+export type GameSound =
+	'right' | 'wrong' | 'question' | 'letter' | 'flip' | 'place' | 'lock' | 'reveal' | 'suspense';
+
 export interface GameContext {
 	readonly players: {
 		/** Alle Spieler, die in einem Team sitzen. */
@@ -119,7 +128,7 @@ export interface GameContext {
 	/** Text aus `secret/`, bleibt auf dem Server. */
 	secretText(path: string): string;
 
-	sound(name: 'right' | 'wrong' | 'reveal'): void;
+	sound(name: GameSound): void;
 
 	/** Beendet das Spiel. Ohne Angabe gewinnt das Team mit mehr Punkten. */
 	finish(winner?: TeamId | null): void;
@@ -163,6 +172,11 @@ export interface ServerGame<S = any> {
 	 * Zahl `toWin`, zeigt das Bild bei jedem Team so viele Felder für die Punkte zum Sieg.
 	 */
 	settings: Field[];
+	/**
+	 * Prüft vollständige Einstellungen auf Fehler, die das Formular nicht kennt, etwa eine
+	 * Rechnung, die nicht aufgeht. Solange ein Text zurückkommt, startet das Spiel nicht.
+	 */
+	check?(settings: S): string[];
 	messages: Record<string, MessageRule>;
 	create(ctx: GameContext, settings: S, saved?: any): GameInstance;
 }

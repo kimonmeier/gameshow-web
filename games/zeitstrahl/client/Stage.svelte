@@ -18,9 +18,11 @@
 				<span>?</span>
 				<b>{view.card.title}</b>
 			</div>
-			<p>{mine ? 'Klick auf die richtige Lücke' : `${game.name(game.turn)} legt`}</p>
+			<p>{game.name(game.turn)} legt</p>
+		{:else if view.placed && !view.revealed}
+			<h1>{view.placed.late ? 'Die Zeit ist um' : 'Stimmt das?'}</h1>
 		{:else if view.placed}
-			<h1 style="color: {view.placed.correct ? '#34d399' : '#fb7185'}">
+			<h1 class="verdict" style="color: {view.placed.correct ? '#34d399' : '#fb7185'}">
 				{view.placed.correct ? 'Richtig!' : `Falsch, Punkt für ${game.label(view.winner)}`}
 			</h1>
 		{:else}
@@ -32,10 +34,15 @@
 		{#each { length: view.row.length + 1 } as _, gap (gap)}
 			{#if view.card}
 				{#if view.placed?.gap === gap}
-					<div class={['card placed', !view.placed.correct && 'wrong']}>
-						<span>{year(view.card.year!)}</span>
-						<b>{view.card.title}</b>
-					</div>
+					{#key view.revealed}
+						<div
+							class={['card placed', view.revealed && (view.placed.correct ? 'right' : 'wrong')]}
+							style="--c: {game.color(view.placed.by)}"
+						>
+							<span>{view.card.year === null || !view.revealed ? '?' : year(view.card.year)}</span>
+							<b>{view.card.title}</b>
+						</div>
+					{/key}
 				{:else if view.open}
 					<button
 						type="button"
@@ -126,11 +133,25 @@
 		font-size: 1.35rem;
 	}
 	.placed {
-		border: 3px solid #34d399;
-		animation: drop 0.35s ease-out;
+		border: 3px solid var(--c);
+		animation: drop 0.45s cubic-bezier(0.2, 1.5, 0.4, 1);
+	}
+	.right,
+	.wrong {
+		border-color: #34d399;
+		animation: turn 0.6s cubic-bezier(0.2, 1.3, 0.4, 1);
 	}
 	.wrong {
 		border-color: #fb7185;
+		animation:
+			turn 0.6s cubic-bezier(0.2, 1.3, 0.4, 1),
+			shake 0.45s ease-in-out 0.5s;
+	}
+	.verdict {
+		animation: pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
+	}
+	.new {
+		animation: deal 0.5s cubic-bezier(0.2, 1.3, 0.4, 1);
 	}
 	.gap {
 		flex: 0 1 2.6rem;
@@ -158,6 +179,33 @@
 	}
 	.gap:focus-visible {
 		outline: 3px solid #fcd34d;
+	}
+	@keyframes turn {
+		from {
+			transform: perspective(40rem) rotateY(180deg);
+		}
+	}
+	@keyframes shake {
+		20%,
+		60% {
+			translate: -0.4rem 0;
+		}
+		40%,
+		80% {
+			translate: 0.4rem 0;
+		}
+	}
+	@keyframes pop {
+		from {
+			opacity: 0;
+			transform: scale(0.6);
+		}
+	}
+	@keyframes deal {
+		from {
+			opacity: 0;
+			transform: translateY(-4rem) rotate(-7deg);
+		}
 	}
 	@keyframes drop {
 		from {

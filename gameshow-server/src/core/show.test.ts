@@ -378,3 +378,69 @@ describe('Fairplay', () => {
 		expect(() => start().show.desk({ do: 'configure', fairplay: 'strict' })).toThrow(/ganze Show/);
 	});
 });
+
+describe('Musik', () => {
+	const music = (table: ReturnType<typeof start>) => table.full('stage').music;
+
+	it('läuft mit dem Spiel an und hört mit ihm auf', () => {
+		const table = start();
+		expect(music(table)).toBe(true);
+		table.gm('END');
+		expect(music(table)).toBe(false);
+		table.show.desk({ do: 'showResult' });
+		table.show.desk({ do: 'prepare', game: 'spiel' });
+		expect(music(table)).toBe(false);
+		table.show.desk({ do: 'startGame', force: true });
+		expect(music(table)).toBe(true);
+		table.show.desk({ do: 'abortGame' });
+		expect(music(table)).toBe(false);
+	});
+
+	it('kommt nach einem Neustart und bei «Runde wiederholen» zurück', () => {
+		const table = start();
+		table.gm('NEXT');
+		table.restart();
+		expect(music(table)).toBe(true);
+		table.gm('NEXT');
+		table.gm('END');
+		table.show.desk({ do: 'repeatRound' });
+		expect(music(table)).toBe(true);
+	});
+});
+
+describe('ein Bild für alle', () => {
+	it('zeigt der Bank und der Vorschau am Pult das Bild der Bühne', () => {
+		const table = start();
+		const guest = table.show.join('Gast');
+		expect(guest.team).toBeNull();
+		table.send(table.a, 'SAY', 'Hallo');
+		expect(table.player(guest.id)).toEqual(table.stage());
+		expect(table.full('gamemaster').desk!.picture).toEqual(table.stage());
+		expect(table.full('stage').desk).toBeUndefined();
+	});
+});
+
+describe('Discord-Stream', () => {
+	const mayStream = (table: ReturnType<typeof start>) =>
+		table.full('stage').people.map((person) => person.mayStream);
+
+	it('ist nur mit Erlaubnis des Gamemasters möglich, und die übersteht einen Neustart', () => {
+		const table = start();
+		expect(mayStream(table)).toEqual([false, false]);
+		table.show.desk({ do: 'allowStream', player: table.b, on: true });
+		table.restart();
+		expect(mayStream(table)).toEqual([false, true]);
+		table.show.desk({ do: 'allowStream', player: table.b, on: false });
+		expect(mayStream(table)).toEqual([false, false]);
+	});
+
+	it('ändert nichts daran, dass das Verlassen des Fensters gemeldet wird', () => {
+		const table = start();
+		table.show.desk({ do: 'allowStream', player: table.a, on: true });
+		table.gm('NEXT');
+		table.show.report(table.a, { kind: 'away', away: true });
+		table.advance(3_000);
+		table.show.report(table.a, { kind: 'away', away: false });
+		expect(table.full('gamemaster').desk!.signals).toHaveLength(1);
+	});
+});

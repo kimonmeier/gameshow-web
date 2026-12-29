@@ -11,23 +11,35 @@
 </script>
 
 <Desk
-	title={view.answering ? `${game.name(view.answering)} antwortet` : (view.country ?? 'Bereit')}
-	note={view.mode === 'duel'
-		? 'Buzzerfrage: Bei «Falsch» gewinnen die anderen.'
-		: view.open
-			? `Gewählt: ${view.picked.map(game.name).join(', ') || 'noch niemand'}`
-			: `Frage ${view.number} von ${view.total}`}
+	title={{
+		waiting: 'Bereit für die erste Flagge',
+		open: 'Die Flagge ist zu sehen',
+		closed: 'Die Zeit ist um',
+		buzzed: `${game.name(view.answering)} antwortet`,
+		rush: 'Gleich wird aufgelöst …',
+		solved: `Flagge ${view.number} ist aufgelöst`,
+	}[view.step]}
+	note={view.step === 'buzzed'
+		? 'Trag ein, ob die Antwort stimmt. Danach löst sich die Flagge auf.'
+		: `Noch ${view.left} Flaggen, gespielt wird bis ${view.toWin}`}
 >
-	{#if view.correct !== null}
-		<p>Richtig ist Flagge <b>{view.correct + 1}</b> (oben links ist 1).</p>
+	{#if view.country}
+		<p>
+			Lösung: <b>{view.country}</b>
+			{#if view.twins.length}<small>Gleiche Flagge: {view.twins.join(', ')}</small>{/if}
+		</p>
 	{/if}
 	{#snippet actions()}
-		{#if view.answering}
+		{#if view.step === 'buzzed'}
 			<Button kind="good" onclick={() => ctx.send('JUDGE', true)}>Richtig</Button>
 			<Button kind="bad" onclick={() => ctx.send('JUDGE', false)}>Falsch</Button>
+		{:else if view.step === 'open' || view.step === 'closed'}
+			<Button kind={view.step === 'closed' ? 'main' : 'plain'} onclick={() => ctx.send('SKIP')}>
+				Auflösen
+			</Button>
 		{:else}
-			<Button kind="main" disabled={view.open} onclick={() => ctx.send('NEXT')}>
-				{view.number >= view.total ? 'Gleichstand: Buzzerfrage' : 'Nächste Frage'}
+			<Button kind="main" disabled={view.step === 'rush'} onclick={() => ctx.send('NEXT')}>
+				{view.left ? 'Nächste Flagge' : 'Spiel beenden, keine Flaggen mehr'}
 			</Button>
 		{/if}
 	{/snippet}
@@ -36,8 +48,13 @@
 <style>
 	p {
 		margin: 0;
+		font-size: 1.2rem;
 	}
 	b {
 		color: #fcd34d;
+	}
+	small {
+		display: block;
+		color: var(--muted);
 	}
 </style>

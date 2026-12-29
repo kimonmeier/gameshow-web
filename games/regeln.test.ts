@@ -16,12 +16,13 @@ describe.each(folders)('Regeln von %s', (folder) => {
 		expect(problems).toEqual([]);
 
 		const text = readFileSync(`${path}/regeln.md`, 'utf8');
-		for (const line of [
-			rulesText(text, true, settings),
-			rulesText(text, false, settings),
-		]) {
+		for (const line of [rulesText(text, true, settings), rulesText(text, false, settings)]) {
 			expect(line).not.toMatch(/[[\]{}|]|undefined|NaN/);
 			expect(line.length).toBeGreaterThan(5);
 		}
+		// Allein gegen allein gibt es keine Teams, und niemand ist «die anderen».
+		const alone = rulesText(text, false, settings);
+		expect(alone).not.toMatch(/Team|Partner|abwechselnd|die anderen|einer von euch|\/\//);
+		expect(rulesText(text, true, settings)).toMatch(/Team/);
 	});
 });

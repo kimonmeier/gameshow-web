@@ -46,12 +46,38 @@ describe.each(folders)('Werte von %s', (folder) => {
 	it('nehmen neue Einstellungen mitten im Spiel an', async () => {
 		const table = await start(folder);
 		const key = Object.keys(table.values().settings).find((name) =>
-			['toWin', 'rounds', 'questions'].includes(name),
+			['toWin', 'rounds'].includes(name),
 		)!;
 		table.set('settings', { [key]: 2 });
 		expect(table.values().settings[key]).toBe(2);
 		table.restart();
 		expect(table.values().settings[key]).toBe(2);
+	});
+});
+
+/** Was nur der eigenen Eingabe dient. Alles andere sehen Bühne und Spieler gleich. */
+const INPUT = ['mine', 'middle', 'markers'];
+
+describe.each(folders)('Das Bild von %s', (folder) => {
+	it('ist für Bühne, Spieler und Bank dasselbe, bis auf die Eingaben', async () => {
+		const table = await start(folder);
+		const same = () => {
+			const shared = (view: object) =>
+				Object.fromEntries(Object.entries(view).filter(([key]) => !INPUT.includes(key)));
+			for (const id of table.ids) expect(shared(table.player(id))).toEqual(shared(table.stage()));
+			expect(table.full('gamemaster').desk!.picture).toEqual(table.stage());
+		};
+		same();
+		table.advance(4_000);
+		same();
+		table.buzz(table.a);
+		same();
+		table.gm('JUDGE', false);
+		table.advance(300);
+		same();
+		table.advance(200_000);
+		// Ab hier gibt es keine Eingaben mehr.
+		for (const id of table.ids) expect(table.player(id)).toEqual(table.stage());
 	});
 });
 
@@ -71,31 +97,25 @@ describe('Korrigieren', () => {
 		const table = await start('buchstabenraten');
 		table.set('game', { entry: { hint: 'Stadt', word: 'Bern' } });
 		table.set('game', { shown: [true, false, false, true] });
-		expect(table.stage().text).toBe('bn');
+		expect(table.stage().text).toBe('Bn');
 		expect(table.master().word).toBe('Bern');
 	});
 
-	it('deckt auf der Bühne ein Feld auf, ohne es den Spielern zu zeigen', async () => {
+	it('deckt ein Feld auf, für alle gleich', async () => {
 		const table = await start('gesichter');
-		const { forStage } = table.values().game;
-		const next = forStage.map((_: boolean, at: number) => at === 5);
-		table.set('game', { forStage: next });
-		expect(table.stage().tiles.map(({ at }: { at: number }) => at)).toEqual([5]);
-		expect(table.player(table.a).tiles).toEqual([]);
+		const { open } = table.values().game;
+		table.set('game', { open: open.map((_: boolean, at: number) => at === 5) });
+		for (const view of [table.stage(), table.player(table.a), table.master()]) {
+			expect(view.tiles.map(({ at }: { at: number }) => at)).toEqual([5]);
+		}
 	});
 
-	it('tauscht Flaggen und das gesuchte Land', async () => {
+	it('tauscht die Flagge', async () => {
 		const table = await start('fun-with-flags');
-		const choices = ['CH', 'DE', 'FR', 'IT', 'AT', 'ES'].map((code) => code.toLowerCase());
-		table.set('game', {
-			country: 'ch',
-			choices,
-			correct: 0,
-			picks: { [table.a]: 0, [table.b]: 1 },
-		});
-		table.set('game', { countdown: 0 });
-		table.advance(1);
-		expect(table.points()).toEqual([1, 0]);
+		const { flag } = table.stage();
+		table.set('game', { country: 'ch' });
+		expect(table.master().country).toBe('Schweiz');
+		expect(table.stage().flag).not.toBe(flag);
 	});
 
 	it('gibt einer Memory-Karte einen anderen Besitzer', async () => {
@@ -114,8 +134,10 @@ describe('Korrigieren', () => {
 			question: { ...question, answer: 50 },
 			guesses: { [table.a]: 10, [table.b]: 49 },
 		});
-		table.gm('REVEAL');
-		table.advance(4_000);
+		table.gm('CLOSE');
+		table.gm('SHOW', table.a);
+		table.gm('SHOW', table.b);
+		table.gm('ANSWER');
 		expect(table.points()).toEqual([0, 1]);
 	});
 

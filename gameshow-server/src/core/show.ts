@@ -50,6 +50,7 @@ interface PersonState {
 	connected: boolean;
 	cameraStatus: CameraStatus;
 	cameraShown: boolean;
+	mayStream: boolean;
 	cameraOffSince: number | null;
 	awaySince: number | null;
 	ready: string[];
@@ -192,6 +193,7 @@ export class Show {
 			connected: true,
 			cameraStatus: 'none',
 			cameraShown: false,
+			mayStream: false,
 			cameraOffSince: null,
 			awaySince: null,
 			ready: [],
@@ -728,6 +730,7 @@ export class Show {
 		this.resetBuzzer();
 		this.turn.team = null;
 		this.stopTimers(run);
+		this.music = false;
 		run.over = { winner: winner === undefined ? leader : winner };
 	}
 
@@ -747,6 +750,7 @@ export class Show {
 		this.closeRound();
 		this.turn.team = null;
 		this.run = null;
+		this.music = false;
 		this.clock.resume();
 
 		try {
@@ -818,13 +822,18 @@ export class Show {
 					`${action.delta > 0 ? '+' : ''}${action.delta} von Hand für ${this.label(team)}`,
 				);
 				team[key] = Math.max(team[key] + action.delta, 0);
+				if (action.delta > 0) this.hooks.sound('point');
 				break;
 			}
 			case 'showCamera': {
 				const people = action.player ? [this.person(action.player)] : [...this.people.values()];
 				people.forEach((person) => (person.cameraShown = action.on));
+				if (action.on) this.hooks.sound('screen');
 				break;
 			}
+			case 'allowStream':
+				this.person(action.player).mayStream = action.on;
+				break;
 			case 'undo': {
 				const entry = this.journal.pop();
 				if (!entry) throw new Refused('Es gibt nichts zurückzunehmen.');
@@ -868,6 +877,7 @@ export class Show {
 				}
 				this.phase = action.phase;
 				this.prepared = null;
+				this.hooks.sound(action.phase === 'winner' ? 'win' : 'screen');
 				break;
 			case 'prepare':
 				this.prepare(action.game);
@@ -1007,6 +1017,7 @@ export class Show {
 		this.gameNumber += 1;
 		this.signals = [];
 		this.phase = 'game';
+		this.music = true;
 	}
 
 	private showResult(): void {
@@ -1044,6 +1055,7 @@ export class Show {
 		this.stopTimers(run);
 		run.over = null;
 		run.fault = null;
+		this.music = true;
 		this.clock.resume();
 		this.guarded(() => run.instance.repeat!());
 	}
@@ -1079,12 +1091,13 @@ export class Show {
 		const person = me ? this.people.get(me) : undefined;
 		const shown = run?.game ?? (this.prepared ? this.library.get(this.prepared) : undefined);
 		const roundOpen = !!round && round.closedAt === null;
-		const viewer: Viewer | null =
-			role === 'player'
-				? person?.team
+		// Wer auf der Bank sitzt, sieht dasselbe Bild wie das Publikum.
+		const viewer: Viewer =
+			role !== 'player'
+				? { role }
+				: person?.team
 					? { role, id: person.id, team: person.team }
-					: null
-				: { role };
+					: { role: 'stage' };
 
 		return {
 			role,
@@ -1108,6 +1121,7 @@ export class Show {
 				camera: entry.camera,
 				cameraStatus: entry.cameraStatus,
 				cameraShown: entry.cameraShown,
+				mayStream: entry.mayStream,
 			})),
 			gamemaster: this.gamemaster,
 			twitch: this.twitch,
@@ -1140,7 +1154,7 @@ export class Show {
 						name: shown.package.manifest.name,
 						over: run?.over ?? null,
 						goal: Number(run?.settings.toWin) || null,
-						view: run && viewer ? this.gameView(run, viewer) : null,
+						view: run ? this.gameView(run, viewer) : null,
 					}
 				: null,
 			result: this.result,
@@ -1170,6 +1184,7 @@ export class Show {
 			stageKey: this.stageKey,
 			games: this.library.list(),
 			rulesText: rules && rulesText(rules.text, this.teamPlay, rules.settings),
+			picture: this.run ? this.gameView(this.run, { role: 'stage' }) : null,
 			status: Object.fromEntries(
 				[...this.people.values()].map((person) => [
 					person.id,
@@ -1210,7 +1225,7 @@ export class Show {
 		return {
 			version: 1,
 			people: [...this.people.values()].map(
-				({ id, name, token, team, camera, roomCamera, cameraShown }) => ({
+				({ id, name, token, team, camera, roomCamera, cameraShown, mayStream }) => ({
 					id,
 					name,
 					token,
@@ -1218,6 +1233,7 @@ export class Show {
 					camera,
 					roomCamera,
 					cameraShown,
+					mayStream,
 				}),
 			),
 			teams: this.teams,
@@ -1256,6 +1272,7 @@ export class Show {
 				...person,
 				// Ein Stand aus einer älteren Version kennt das noch nicht.
 				cameraShown: person.cameraShown ?? saved.started,
+				mayStream: person.mayStream ?? false,
 				connected: false,
 				cameraStatus: 'none',
 				cameraOffSince: null,
@@ -1279,6 +1296,7 @@ export class Show {
 			if (!game) throw new Error('Paket nicht mehr installiert');
 			const { team } = turn;
 			this.createRun(game, run.saved ?? undefined, run.settings).over = run.over;
+			this.music = !run.over;
 			// Das Spiel darf den Zug beim Fortsetzen selbst setzen, sonst gilt der alte.
 			this.turn.team ??= run.over ? null : team;
 			this.clock.pause();

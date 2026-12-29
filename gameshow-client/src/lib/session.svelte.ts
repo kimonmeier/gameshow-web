@@ -50,6 +50,8 @@ class Session {
 	view = $state.raw<ShowView | null>(null);
 	/** Wann der Stand ankam, für Uhren. */
 	receivedAt = $state(0);
+	/** Letztes Urteil, ein neues Objekt pro Mal. Lässt den Rand des Bilds aufleuchten. */
+	verdict = $state.raw<{ right: boolean } | null>(null);
 	connection = $state<'off' | 'connecting' | 'online' | 'lost'>('off');
 	/** Seit wann die Verbindung weg ist. */
 	lostSince = $state(0);
@@ -121,7 +123,10 @@ class Session {
 				this.connection = 'online';
 				settle(null);
 			});
-			socket.on('sound', play);
+			socket.on('sound', (name) => {
+				play(name);
+				if (name === 'right' || name === 'wrong') this.verdict = { right: name === 'right' };
+			});
 			socket.on('probe', (answer) => answer());
 			socket.on('dismissed', (reason) => stop(reason === 'kicked' ? 'KICKED' : 'ELSEWHERE'));
 			socket.on('connect_error', (error) => {

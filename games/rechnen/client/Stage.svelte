@@ -118,15 +118,17 @@
 							{op ? SIGNS[op] : ''}
 						</button>
 					{:else}
-						<span class={['box', op && 'set']}>{op ? SIGNS[op] : ''}</span>
+						<span
+							class={['box', op && 'set', view.step === 'checking' && 'check']}
+							style="--at: {i}">{op ? SIGNS[op] : ''}</span>
 					{/if}
 				{/if}
 			{/each}
 			<span>=</span>
 			{#if checked}
 				<span class={['box result', view.right ? 'right' : 'wrong']}>{result}</span>
-			{:else if view.step === 'buzzed'}
-				<span class="box result">?</span>
+			{:else if view.step === 'buzzed' || view.step === 'checking'}
+				<span class={['box result', view.step === 'checking' && 'counting']}>?</span>
 			{/if}
 			<span class="target">{number(target)}</span>
 		</div>
@@ -135,6 +137,9 @@
 	{/if}
 
 	<div class="info">
+		{#if view.step === 'open'}
+			<p class="muted">Welche Zeichen fehlen? Punkt vor Strich!</p>
+		{/if}
 		{#if plays}
 			<div class="signs">
 				{#each OPS as op (op)}
@@ -152,7 +157,9 @@
 					Fertig? Dann jetzt buzzern!
 				{/if}
 			</p>
-		{:else if view.step === 'buzzed' && view.answering}
+		{:else if view.step === 'closed'}
+			<p>Die Zeit ist um</p>
+		{:else if view.answering && view.step !== 'solved'}
 			<Buzzed name={game.name(view.answering)} color={game.color(view.answering)} />
 		{:else if view.step === 'solved' && view.task}
 			{#if !view.right && view.solution}
@@ -166,8 +173,6 @@
 					Punkt für {game.label(view.winner)}
 				</p>
 			{/if}
-		{:else if view.step === 'open'}
-			<p class="muted">Welche Zeichen fehlen? Punkt vor Strich!</p>
 		{/if}
 	</div>
 </div>
@@ -175,7 +180,7 @@
 <style>
 	.wrap {
 		display: grid;
-		grid-template-rows: minmax(0, 1fr) minmax(7.5rem, auto);
+		grid-template-rows: minmax(0, 1fr) minmax(9.5rem, auto);
 		width: 100%;
 		height: 100%;
 		text-align: center;
@@ -220,6 +225,13 @@
 	}
 	.set {
 		animation: pop 0.3s cubic-bezier(0.2, 1.6, 0.4, 1);
+	}
+	/* Beim Nachrechnen leuchten die Zeichen der Reihe nach auf. */
+	.check {
+		animation: check 0.5s ease-in-out calc(var(--at) * 0.22s) both;
+	}
+	.counting {
+		animation: count 0.31s ease-in-out infinite alternate;
 	}
 	.result {
 		padding: 0.22em 0.2em 0;
@@ -287,6 +299,22 @@
 	}
 	.signs button:hover:not(:disabled) {
 		filter: brightness(1.2);
+	}
+	@keyframes check {
+		50% {
+			transform: translateY(-0.12em) scale(1.12);
+			border-color: #fcd34d;
+			box-shadow: 0 0 0.4em #fcd34daa;
+		}
+		to {
+			border-color: #fcd34d;
+		}
+	}
+	@keyframes count {
+		to {
+			transform: scale(1.12);
+			border-color: #fcd34d;
+		}
 	}
 	@keyframes pop {
 		from {

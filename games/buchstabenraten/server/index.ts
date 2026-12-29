@@ -1,17 +1,8 @@
 import { randomInt } from 'node:crypto';
 import type { PlayerId, ServerGame, TeamId } from 'gameshow-sdk';
-import {
-	bool,
-	list,
-	object,
-	orNone,
-	player,
-	setValue,
-	team,
-	text,
-	value,
-} from 'gameshow-sdk/values';
+import { bool, choice, list, object, orNone, player, team, text, value } from 'gameshow-sdk/values';
 import { z } from 'zod';
+import { award } from '../../shared/award';
 import words from './words.json';
 
 interface Word {
@@ -22,24 +13,30 @@ interface Settings {
 	words: Word[];
 	toWin: number;
 	stepSeconds: number;
+	wrongGivesPoint: boolean;
 }
+export type Step = 'waiting' | 'open' | 'buzzed' | 'rush' | 'solved';
 export interface View {
 	hint: string | null;
+	step: Step;
 	/** Nur die aufgedeckten Buchstaben, ohne Lücken. */
 	text: string;
+	/** Zu jedem Zeichen in `text`, als wievieltes es erschienen ist. */
+	order: number[];
 	answering: PlayerId | null;
-	out: TeamId[];
 	/** Vor der Auflösung nur beim Gamemaster. */
 	word: string | null;
-	solved: boolean;
+	/** Das Urteil des Gamemasters, bis zur Auflösung kennt nur er es. */
+	right: boolean | null;
 	winner: TeamId | null;
-	running: boolean;
 	toWin: number;
 	left: number;
 }
 
-/** So lange bleibt das volle Wort ohne Buzz stehen. */
-const LAST_CHANCE_MS = 8_000;
+/** Nach dem Urteil laufen die restlichen Buchstaben in diesem Tempo durch. */
+const RUSH_MS = 130;
+/** Das volle Wort steht kurz da, bevor Ton und Punkt kommen. */
+const PAUSE_MS = 700;
 
 export default {
 	apiVersion: 1,
@@ -56,6 +53,12 @@ export default {
 			step: 0.5,
 		},
 		{ key: 'toWin', label: 'Punkte zum Sieg', type: 'number', default: 5, min: 1, max: 20 },
+		{
+			key: 'wrongGivesPoint',
+			label: 'Bei «Falsch» punktet die Gegenseite',
+			type: 'boolean',
+			default: true,
+		},
 		{
 			key: 'words',
 			label: 'Wörter',
@@ -81,40 +84,35 @@ export default {
 
 	create(ctx, settings) {
 		const shown = new Set<number>();
-		const out = new Set<TeamId>();
 		let entry: Word | undefined;
 		let letters: string[] = [];
 		let answering: PlayerId | null = null;
 		let winner: TeamId | null = null;
-		let running = false;
+		let step: Step = 'waiting';
+		let right: boolean | null = null;
 		let stop = () => {};
 
 		function use(next: Word | undefined) {
 			entry = next;
-			// Ein grosser Buchstabe würde den Anfang verraten, ein Leerzeichen die Länge.
-			letters = [...(entry?.word ?? '').toLocaleLowerCase('de').replace(/\s/g, '')];
+			// Gross bleibt gross. Nur ein Leerzeichen würde etwas über die Länge verraten.
+			letters = [...(entry?.word ?? '').replace(/\s/g, '')];
 			for (const at of [...shown]) if (at >= letters.length) shown.delete(at);
 		}
 
-		function step() {
+		/** Tippt einen zufälligen Buchstaben. `false`, wenn alle da sind. */
+		function type(): boolean {
 			const hidden = letters.map((_, i) => i).filter((i) => !shown.has(i));
-			if (hidden.length === 0) return end(null);
+			if (hidden.length === 0) return false;
 			shown.add(hidden[randomInt(hidden.length)]);
-			ctx.buzzer.revealed();
-			stop = ctx.clock.after(
-				hidden.length === 1 ? LAST_CHANCE_MS : settings.stepSeconds * 1000,
-				step,
-			);
+			ctx.sound('letter');
+			return true;
 		}
 
-		function listen() {
-			ctx.buzzer.open((player) => {
-				// Die Buchstaben halten an, solange geantwortet wird.
-				stop();
-				answering = player;
-			});
-			for (const team of out) ctx.buzzer.lock(team);
-			stop = ctx.clock.after(settings.stepSeconds * 1000, step);
+		/** Steht das ganze Wort da, wartet es auf einen Buzz oder den Gamemaster. */
+		function proceed() {
+			if (!type()) return;
+			ctx.buzzer.revealed();
+			stop = ctx.clock.after(settings.stepSeconds * 1000, proceed);
 		}
 
 		function next() {
@@ -122,55 +120,66 @@ export default {
 			if (!drawn) return ctx.finish();
 			shown.clear();
 			use(drawn);
-			out.clear();
 			answering = null;
+			right = null;
 			winner = null;
-			running = true;
+			step = 'open';
+			ctx.sound('question');
 			ctx.round.open({ mute: 'opponents' });
-			listen();
+			ctx.buzzer.open((player) => {
+				// Die Buchstaben halten an, solange geantwortet wird.
+				stop();
+				answering = player;
+				step = 'buzzed';
+			});
+			stop = ctx.clock.after(settings.stepSeconds * 1000, proceed);
 		}
 
-		function end(player: PlayerId | null) {
+		/** Der Rest erscheint schnell, erst danach ist klar, ob es gestimmt hat. */
+		function judge(verdict: boolean | null) {
 			stop();
-			running = false;
-			answering = null;
+			right = verdict;
+			step = 'rush';
+			ctx.round.close(verdict && answering ? [answering] : []);
+			rush();
+		}
+		function rush() {
+			if (type()) stop = ctx.clock.after(RUSH_MS, rush);
+			else stop = ctx.clock.after(PAUSE_MS, solve);
+		}
+		function solve() {
+			step = 'solved';
 			ctx.buzzer.close();
-			ctx.round.close(player ? [player] : []);
-			if (!player) return;
-			winner = ctx.teams.of(player).id;
-			ctx.teams.addPoints(winner, 1);
-			ctx.sound('right');
-			if (ctx.teams.points(winner) >= settings.toWin) ctx.finish(winner);
+			if (answering && right !== null) winner = award(ctx, answering, right, settings);
+			else ctx.sound('reveal');
 		}
 
 		return {
 			onMessage(type, payload) {
-				if (type === 'NEXT' && !running) next();
-				if (type === 'SKIP' && running) end(null);
-				if (type === 'JUDGE' && answering) {
-					const player = answering;
-					if (payload) return end(player);
-					answering = null;
-					out.add(ctx.teams.of(player).id);
-					ctx.sound('wrong');
-					if (out.size === ctx.teams.all().length) end(null);
-					else listen();
-				}
+				if (type === 'NEXT' && (step === 'waiting' || step === 'solved')) next();
+				if (type === 'SKIP' && step === 'open') judge(null);
+				if (type === 'JUDGE' && step === 'buzzed') judge(payload as boolean);
 			},
 			repeat: next,
-			view: (viewer): View => ({
-				hint: entry?.hint ?? null,
-				// Position und Wortlänge bleiben geheim.
-				text: running ? letters.filter((_, i) => shown.has(i)).join('') : (entry?.word ?? ''),
-				answering,
-				out: [...out],
-				word: entry && (!running || viewer.role === 'gamemaster') ? entry.word : null,
-				solved: !!entry && !running,
-				winner,
-				running,
-				toWin: settings.toWin,
-				left: ctx.remaining('words'),
-			}),
+			view: ({ role }): View => {
+				const master = role === 'gamemaster';
+				const solved = step === 'solved';
+				const order = [...shown];
+				const visible = letters.flatMap((_, at) => (shown.has(at) ? [at] : []));
+				return {
+					hint: entry?.hint ?? null,
+					step,
+					// Position und Wortlänge bleiben geheim.
+					text: visible.map((at) => letters[at]).join(''),
+					order: visible.map((at) => order.indexOf(at)),
+					answering,
+					word: entry && (solved || master) ? entry.word : null,
+					right: solved || master ? right : null,
+					winner,
+					toWin: settings.toWin,
+					left: ctx.remaining('words'),
+				};
+			},
 			values: () => ({
 				entry: value(
 					'Gesuchtes Wort',
@@ -187,18 +196,29 @@ export default {
 						next.forEach((on, at) => on && at < letters.length && shown.add(at));
 					},
 				),
-				out: setValue('Schon falsch geraten', team, out),
 				answering: value(
 					'Antwortet gerade',
 					orNone(player),
 					() => answering,
 					(next) => (answering = next),
 				),
-				running: value(
-					'Es wird geraten',
-					bool,
-					() => running,
-					(next) => (running = next),
+				step: value(
+					'Abschnitt',
+					choice({
+						waiting: 'noch kein Wort',
+						open: 'es wird geraten',
+						buzzed: 'jemand antwortet',
+						rush: 'die Buchstaben laufen durch',
+						solved: 'aufgelöst',
+					}),
+					() => step,
+					(next: Step) => (step = next),
+				),
+				right: value(
+					'Antwort war richtig',
+					orNone(bool),
+					() => right,
+					(next) => (right = next),
 				),
 				winner: value(
 					'Punkt für',
