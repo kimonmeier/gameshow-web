@@ -1,12 +1,21 @@
 import { playtest } from 'gameshow-server/testing';
+import { readSettings } from 'gameshow-sdk/settings';
 import { describe, expect, it } from 'vitest';
-import { distanceKm, middle } from './geo';
+import { EUROPE, distanceKm, middle } from './geo';
 import game from './server';
 import places from './server/places.json';
 
 const paris = places[0].location;
 const near = { lat: 48, lng: 3 };
 const far = { lat: 40, lng: 20 };
+
+/** Der Gamemaster zeigt nach der Runde alles der Reihe nach. */
+function reveal(table: ReturnType<typeof playtest>) {
+	table.gm('SHOW', table.violett);
+	table.gm('SHOW', table.cyan);
+	table.gm('ANSWER');
+	table.gm('DISTANCES');
+}
 
 describe('Entfernung und Mitte', () => {
 	it('misst über die Erdoberfläche', () => {
@@ -31,9 +40,13 @@ describe('Kartenkunde', () => {
 		table.send(table.a, 'PLACE', near);
 		table.send(table.b, 'PLACE', far);
 		table.send(table.a, 'LOCK');
-		expect(table.stage().open).toBe(true);
+		expect(table.stage().step).toBe('search');
 		table.send(table.b, 'LOCK');
-		expect(table.stage()).toMatchObject({ open: false, winner: table.violett });
+		expect(table.stage()).toMatchObject({ step: 'closed', winner: null });
+		expect(table.points()).toEqual([0, 0]);
+		reveal(table);
+		expect(table.stage()).toMatchObject({ step: 'distances', winner: table.violett });
+		expect(table.stage().results[0].point).toEqual(near);
 		expect(table.points()).toEqual([1, 0]);
 	});
 
@@ -46,6 +59,7 @@ describe('Kartenkunde', () => {
 		table.send(table.b, 'PLACE', { lat: paris.lat, lng: paris.lng + 2 });
 		table.send(table.d, 'PLACE', { lat: paris.lat, lng: paris.lng + 2 });
 		table.advance(20_000);
+		reveal(table);
 		const [violett, cyan] = table.stage().results;
 		expect(violett.km).toBeLessThan(20);
 		expect(cyan.km).toBeGreaterThan(100);
@@ -58,6 +72,7 @@ describe('Kartenkunde', () => {
 		table.send(table.a, 'PLACE', far);
 		table.send(table.c, 'PLACE', paris);
 		table.advance(20_000);
+		reveal(table);
 		expect(table.stage().results[0].km).toBe(0);
 	});
 
@@ -71,6 +86,38 @@ describe('Kartenkunde', () => {
 		}
 		expect(table.leaked('stage', 'players')).not.toContain(String(paris.lat));
 		expect(table.master().answer).toEqual(paris);
+	});
+
+	it('zeigt Marker, Lösung und Distanzen nur einzeln', () => {
+		const table = playtest(game);
+		table.gm('NEXT');
+		table.send(table.a, 'PLACE', near);
+		table.send(table.b, 'PLACE', far);
+		table.advance(20_000);
+		const seen = () => {
+			const { markers, answer, results } = table.stage();
+			return [markers.length, !!answer, !!results];
+		};
+		expect(seen()).toEqual([0, false, false]);
+		// Der eigene Marker bleibt sichtbar, der des Gegners nicht.
+		expect(table.player(table.a).markers).toEqual([{ player: table.a, at: near }]);
+		expect(table.master().results).toHaveLength(2);
+
+		table.gm('SHOW', table.cyan);
+		expect(table.stage().markers).toEqual([{ player: table.b, at: far }]);
+		table.gm('ANSWER');
+		expect(seen()).toEqual([1, false, false]);
+		table.gm('SHOW', table.violett);
+		table.gm('DISTANCES');
+		expect(seen()).toEqual([2, false, false]);
+		table.gm('ANSWER');
+		expect(seen()).toEqual([2, true, false]);
+		expect(table.points()).toEqual([0, 0]);
+		table.gm('NEXT');
+		expect(seen()).toEqual([2, true, false]);
+		table.gm('DISTANCES');
+		expect(seen()).toEqual([2, true, true]);
+		expect(table.points()).toEqual([1, 0]);
 	});
 
 	it('verschiebt einen festgelegten Marker nicht mehr', () => {
@@ -91,13 +138,30 @@ describe('Kartenkunde', () => {
 		expect(table.player(table.a).markers).toEqual([]);
 	});
 
+	it('hat nur Orte in Europa und meldet andere', () => {
+		expect(readSettings(game.settings, {}).problems).toEqual([]);
+		const newYork = { question: 'Wo liegt New York?', location: { lat: 40.7, lng: -74 } };
+		expect(readSettings(game.settings, { places: [newYork] }).problems).toEqual([
+			'Orte 1, Ort: liegt ausserhalb der Karte',
+		]);
+	});
+
+	it('zeigt einen Ausschnitt in 16:9, einfarbig oder als Satellitenbild', () => {
+		const [south, west, north, east] = EUROPE;
+		const mercator = (lat: number) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360));
+		const height = ((mercator(north) - mercator(south)) * 180) / Math.PI;
+		expect((east - west) / height).toBeCloseTo(16 / 9, 2);
+		expect(playtest(game).stage().map).toBe('plain');
+		expect(playtest(game, { settings: { map: 'satellite' } }).stage().map).toBe('satellite');
+	});
+
 	it('wartet nicht auf Ausgefallene', () => {
 		const table = playtest(game);
 		table.gm('NEXT');
 		table.send(table.a, 'PLACE', near);
 		table.send(table.a, 'LOCK');
 		table.drop(table.b);
-		expect(table.stage().open).toBe(false);
+		expect(table.stage().step).toBe('closed');
 	});
 
 	it('ist bei drei Punkten entschieden', () => {
@@ -106,6 +170,7 @@ describe('Kartenkunde', () => {
 			table.gm('NEXT');
 			table.send(table.a, 'PLACE', near);
 			table.advance(20_000);
+			reveal(table);
 		}
 		expect(table.over()).toEqual({ winner: table.violett });
 	});
@@ -116,10 +181,11 @@ describe('Kartenkunde', () => {
 		const { question } = table.stage();
 		table.send(table.a, 'PLACE', near);
 		table.advance(20_000);
+		reveal(table);
 		expect(table.points()).toEqual([1, 0]);
 		table.show.desk({ do: 'repeatRound' });
 		expect(table.points()).toEqual([0, 0]);
-		expect(table.stage().open).toBe(true);
+		expect(table.stage().step).toBe('search');
 		expect(table.stage().question).not.toBe(question);
 	});
 });

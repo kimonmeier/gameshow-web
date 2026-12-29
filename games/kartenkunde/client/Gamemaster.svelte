@@ -8,14 +8,24 @@
 	let { ctx }: { ctx: ClientContext<View> } = $props();
 	const game = useGame(() => ctx);
 	const view = $derived(game.view);
+	/** Wer einen Marker hat, der noch nicht gezeigt ist. */
+	const hidden = $derived(
+		(view.results ?? []).filter(({ team, km }) => km !== null && !view.shown.includes(team)),
+	);
+	const note = $derived(
+		{
+			idle: `Noch ${view.left} Orte, gespielt wird bis ${view.toWin}`,
+			search: `Festgelegt: ${view.locked.map(game.name).join(', ') || 'noch niemand'}`,
+			closed: hidden.length
+				? 'Alle sind fertig. Zeig die Marker einzeln, die Reihenfolge bestimmst du.'
+				: 'Alle Marker sind zu sehen.',
+			answer: 'Die Lösung ist zu sehen, die Distanzen noch nicht.',
+			distances: `Noch ${view.left} Orte, gespielt wird bis ${view.toWin}`,
+		}[view.step],
+	);
 </script>
 
-<Desk
-	title={view.question ?? 'Bereit für den ersten Ort'}
-	note={view.open
-		? `Festgelegt: ${view.locked.map(game.name).join(', ') || 'noch niemand'}`
-		: `Noch ${view.left} Orte, gespielt wird bis ${view.toWin}`}
->
+<Desk title={view.question ?? 'Bereit für den ersten Ort'} {note}>
 	{#if view.results}
 		<ul>
 			{#each view.results as { team, km } (team)}
@@ -26,8 +36,18 @@
 		</ul>
 	{/if}
 	{#snippet actions()}
-		{#if view.open}
-			<Button onclick={() => ctx.send('REVEAL')}>Jetzt auflösen</Button>
+		{#if view.step === 'search'}
+			<Button onclick={() => ctx.send('REVEAL')}>Zeit beenden</Button>
+		{:else if view.step === 'closed' && hidden.length}
+			{#each hidden as { team } (team)}
+				<Button kind="main" onclick={() => ctx.send('SHOW', team)}>
+					Marker von {game.label(team)} zeigen
+				</Button>
+			{/each}
+		{:else if view.step === 'closed'}
+			<Button kind="main" onclick={() => ctx.send('ANSWER')}>Lösung zeigen</Button>
+		{:else if view.step === 'answer'}
+			<Button kind="main" onclick={() => ctx.send('DISTANCES')}>Distanzen zeigen</Button>
 		{:else}
 			<Button kind="main" onclick={() => ctx.send('NEXT')}>
 				{view.left ? 'Nächster Ort' : 'Spiel beenden, keine Orte mehr'}

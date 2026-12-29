@@ -1,0 +1,13 @@
+# Nichts Geheimes und nichts Gebautes ins Image
+**/node_modules
+**/dist
+**/build
+**/.svelte-kit
+**/release
+.git
+.cache
+.claude
+.keys
+**/.env
+**/.env.*
+gameshow-server/data

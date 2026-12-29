@@ -1,4 +1,18 @@
 import type { PlayerId, ServerGame, TeamId } from 'gameshow-sdk';
+import {
+	choice,
+	int,
+	list,
+	num,
+	object,
+	orNone,
+	player,
+	playerValue,
+	setValue,
+	team,
+	text,
+	value,
+} from 'gameshow-sdk/values';
 import { z } from 'zod';
 import questions from './questions.json';
 
@@ -70,7 +84,7 @@ export default {
 		LOCK: { from: 'player', schema: z.undefined() },
 	},
 
-	create(ctx, { seconds, toWin }, saved?: { number: number }) {
+	create(ctx, settings, saved?: { number: number }) {
 		const guesses = new Map<PlayerId, number>();
 		const locked = new Set<PlayerId>();
 		let question: Question | undefined;
@@ -91,7 +105,7 @@ export default {
 			winners = [];
 			step = 'open';
 			ctx.round.open({ mute: 'everyone' });
-			stopClock = ctx.clock.countdown(seconds * 1000, showGuesses);
+			stopClock = ctx.clock.countdown(settings.seconds * 1000, showGuesses);
 		}
 
 		function showGuesses() {
@@ -119,7 +133,7 @@ export default {
 
 			const [a, b] = ctx.teams.all().map(({ id }) => ctx.teams.points(id));
 			// Kommen beide gleichzeitig ans Ziel, geht es weiter.
-			if (Math.max(a, b) >= toWin && a !== b) ctx.finish();
+			if (Math.max(a, b) >= settings.toWin && a !== b) ctx.finish();
 		}
 
 		const everyoneLocked = () => {
@@ -163,10 +177,56 @@ export default {
 						: null,
 				nearest,
 				winners,
-				toWin,
+				toWin: settings.toWin,
 				left: ctx.remaining('questions'),
 			}),
 			save: () => ({ number }),
+			values: () => ({
+				question: value(
+					'Frage',
+					orNone(
+						object({
+							question: ['Frage', text],
+							answer: ['Lösung', num()],
+							unit: ['Einheit', text],
+							decimals: ['Nachkommastellen', int(0, 3)],
+						}),
+					),
+					() => question ?? null,
+					(next) => (question = next ?? undefined),
+				),
+				number: value(
+					'Nummer der Frage',
+					int(),
+					() => number,
+					(next) => (number = next),
+				),
+				step: value(
+					'Abschnitt',
+					choice({
+						waiting: 'noch keine Frage',
+						open: 'Schätzen',
+						guesses: 'Schätzungen zeigen',
+						solution: 'Lösung zeigen',
+					}),
+					() => step,
+					(next) => (step = next),
+				),
+				guesses: playerValue('Schätzungen', num(-1e15, 1e15), guesses),
+				locked: setValue('Festgelegt', player, locked),
+				nearest: value(
+					'Am nächsten',
+					list(player),
+					() => nearest,
+					(next) => (nearest = next),
+				),
+				winners: value(
+					'Punkt für',
+					list(team),
+					() => winners,
+					(next) => (winners = next),
+				),
+			}),
 		};
 	},
 } satisfies ServerGame<Settings>;

@@ -16,7 +16,7 @@ describe('Serveradresse', () => {
 	});
 });
 
-describe('Beschriftung eines Teams', () => {
+describe('Beschriftung einer Seite', () => {
 	const view = (name: string, members: string[]) =>
 		({
 			teams: [{ id: 'violett', name, members }],
@@ -26,6 +26,7 @@ describe('Beschriftung eines Teams', () => {
 	it('nennt bei einer Person ihren Namen, sonst den des Teams', () => {
 		expect(labelOf(view('Team Violett', ['anna']), 'violett' as any)).toBe('ANNA');
 		expect(labelOf(view('Team Violett', ['anna', 'cem']), 'violett' as any)).toBe('Team Violett');
-		expect(labelOf(view('Die Füchse', ['anna']), 'violett' as any)).toBe('Die Füchse');
+		expect(labelOf(view('Die Füchse', ['anna']), 'violett' as any)).toBe('ANNA');
+		expect(labelOf(view('Team Violett', []), 'violett' as any)).toBe('Violett');
 	});
 });

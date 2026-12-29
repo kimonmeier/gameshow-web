@@ -3,11 +3,5 @@
 	"name": "Memory",
 	"version": "1.0.0",
 	"description": "Finde die Paare.",
-	"apiVersion": 1,
-	"highlights": [
-		"Zwei Karten aufdecken",
-		"Ein Paar: 1 Punkt und nochmals",
-		"Kein Paar: Die anderen sind dran",
-		"Reden und Mitschreiben verboten"
-	]
+	"apiVersion": 1
 }

@@ -197,12 +197,25 @@ describe('Spiel und Show', () => {
 		expect(table.full('stage')).toMatchObject({ phase: 'game', gameNumber: 1 });
 	});
 
-	it('startet nie mit einem leeren Team', () => {
+	it('startet nie ohne Gegner', () => {
 		const table = start();
 		table.show.desk({ do: 'abortGame' });
 		table.show.desk({ do: 'assign', player: table.b, team: null });
 		table.show.desk({ do: 'prepare', game: 'spiel' });
-		expect(() => table.show.desk({ do: 'startGame', force: true })).toThrow(/pro Team/);
+		expect(() => table.show.desk({ do: 'startGame', force: true })).toThrow(/geht nur 1 gegen 1/);
+	});
+
+	it('spricht bei Einzelspielern nie von Teams', () => {
+		const table = start();
+		table.show.desk({ do: 'renameTeam', team: table.violett, name: 'Die Füchse' });
+		const add = () =>
+			table.show.desk({ do: 'points', team: table.violett, kind: 'show', delta: 1 });
+		add();
+		expect(table.full('gamemaster').desk!.canUndo).toBe('+1 von Hand für Anna');
+		table.show.desk({ do: 'abortGame' });
+		table.show.join('Cem');
+		add();
+		expect(table.full('gamemaster').desk!.canUndo).toBe('+1 von Hand für Die Füchse');
 	});
 
 	it('liest die Sätze fürs Team nur bei 2 gegen 2 vor', () => {
@@ -214,6 +227,20 @@ describe('Spiel und Show', () => {
 		};
 		expect(rules(1)).toBe('Regel.');
 		expect(rules(2)).toBe('Regel. Nur im Team.');
+	});
+
+	it('blendet Kameras erst ein, wenn der Gamemaster es will', () => {
+		const table = start();
+		const shown = () => table.full('stage').people.map((person) => person.cameraShown);
+		expect(shown()).toEqual([false, false]);
+		table.show.desk({ do: 'showCamera', player: table.b, on: true });
+		expect(shown()).toEqual([false, true]);
+		table.restart();
+		expect(shown()).toEqual([false, true]);
+		table.show.desk({ do: 'showCamera', on: true });
+		expect(shown()).toEqual([true, true]);
+		table.show.desk({ do: 'resetShow' });
+		expect(shown()).toEqual([false, false]);
 	});
 
 	it('zeigt Codes und Fairplay nur dem Gamemaster', () => {

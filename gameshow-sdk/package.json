@@ -9,7 +9,9 @@
 		"./client": "./src/client.ts",
 		"./package": "./src/package.ts",
 		"./settings": "./src/settings.ts",
-		"./rules": "./src/rules.ts"
+		"./label": "./src/label.ts",
+		"./rules": "./src/rules.ts",
+		"./values": "./src/values.ts"
 	},
 	"scripts": {
 		"check": "tsc --noEmit",

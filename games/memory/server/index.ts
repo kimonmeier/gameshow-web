@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
 import type { PlayerId, ServerGame, TeamId } from 'gameshow-sdk';
+import { bool, choice, int, list, object, orNone, team, text, value } from 'gameshow-sdk/values';
 import { z } from 'zod';
 import { MOTIFS } from '../motifs';
 
@@ -16,6 +17,7 @@ interface Saved {
 	cards: Card[];
 	motifs: Motif[];
 	roundsLeft: number;
+	columns?: number;
 }
 /** Mitgeliefertes Zeichen oder Pfad eines eigenen Bildes. */
 type Motif = { icon: string } | { image: string };
@@ -73,7 +75,8 @@ export default {
 	},
 
 	create(ctx, settings, saved?: Saved) {
-		const [columns, rows] = settings.grid.split('x').map(Number);
+		let columns = Number(settings.grid.split('x')[0]);
+		let stopLook = () => {};
 		let motifs: Motif[] = [];
 		let faces: Face[] = [];
 		let cards: Card[] = [];
@@ -85,7 +88,10 @@ export default {
 			'icon' in motif ? motif : { url: ctx.secretAsset(motif.image) };
 
 		function deal() {
-			const pairs = (columns * rows) / 2;
+			// Die Einstellung kann sich zwischen zwei Runden ändern.
+			const [across, down] = settings.grid.split('x').map(Number);
+			columns = across;
+			const pairs = (across * down) / 2;
 			motifs = shuffle<Motif>(settings.images.map(({ image }) => ({ image })))
 				.concat(shuffle(MOTIFS).map((icon) => ({ icon })))
 				.slice(0, pairs);
@@ -102,12 +108,21 @@ export default {
 
 		if (saved) {
 			({ cards, motifs, roundsLeft } = saved);
+			columns = saved.columns ?? columns;
 			faces = motifs.map(toFace);
 		} else deal();
 
 		ctx.turn.give();
 		// Reden verrät, wo eine Karte liegt.
 		ctx.round.open({ mute: 'everyone' });
+
+		/** Zwei verschiedene Karten bleiben kurz liegen, dann ist das andere Team dran. */
+		function lookThenTurn() {
+			stopLook = ctx.clock.after(LOOK_MS, () => {
+				open = [];
+				ctx.turn.next();
+			});
+		}
 
 		function flip(at: number, player: PlayerId) {
 			const card = cards[at];
@@ -120,10 +135,7 @@ export default {
 			const [first, second] = open.map((index) => cards[index]);
 			if (first.motif !== second.motif) {
 				last = 'miss';
-				ctx.clock.after(LOOK_MS, () => {
-					open = [];
-					ctx.turn.next();
-				});
+				lookThenTurn();
 				return;
 			}
 
@@ -136,7 +148,7 @@ export default {
 
 			if (!cleared()) return;
 			roundsLeft -= 1;
-			if (roundsLeft === 0) ctx.finish();
+			if (roundsLeft <= 0) ctx.finish();
 			else ctx.turn.stop();
 		}
 
@@ -160,7 +172,70 @@ export default {
 				finished: cleared(),
 				last,
 			}),
-			save: (): Saved => ({ cards, motifs, roundsLeft }),
+			save: (): Saved => ({ cards, motifs, roundsLeft, columns }),
+			values: () => ({
+				cards: value(
+					'Karten',
+					list(
+						object({
+							motif: ['Motiv', int(0, motifs.length - 1)],
+							owner: ['Gehört', orNone(team)],
+						}),
+						cards.map((_, at) => `Karte ${at + 1}`),
+					),
+					() => cards,
+					(next) => (cards = next),
+					'Die Nummer des Motivs zählt ab 0, in der Reihenfolge der Motive.',
+				),
+				open: value(
+					'Aufgedeckt',
+					list(
+						bool,
+						cards.map((_, at) => `Karte ${at + 1}`),
+					),
+					() => cards.map((_, at) => open.includes(at)),
+					(next) => {
+						const shown = next.flatMap((on, at) => (on ? [at] : []));
+						if (shown.length > 2) throw new Error('Es sind höchstens zwei Karten offen.');
+						stopLook();
+						open = shown;
+						if (open.length === 2) lookThenTurn();
+					},
+				),
+				motifs: value(
+					'Motive',
+					list(
+						text,
+						motifs.map((_, at) => `Motiv ${at}`),
+					),
+					() => motifs.map((motif) => ('icon' in motif ? motif.icon : motif.image)),
+					(next) => {
+						motifs = next.map((name) =>
+							(MOTIFS as readonly string[]).includes(name) ? { icon: name } : { image: name },
+						);
+						faces = motifs.map(toFace);
+					},
+					'Name eines mitgelieferten Zeichens oder Kennung eines hochgeladenen Bildes.',
+				),
+				columns: value(
+					'Karten pro Reihe',
+					int(1, 12),
+					() => columns,
+					(next) => (columns = next),
+				),
+				roundsLeft: value(
+					'Runden übrig',
+					int(0, 99),
+					() => roundsLeft,
+					(next) => (roundsLeft = next),
+				),
+				last: value(
+					'Letzter Zug',
+					orNone(choice({ pair: 'ein Paar', miss: 'kein Paar' })),
+					() => last,
+					(next) => (last = next),
+				),
+			}),
 		};
 	},
 } satisfies ServerGame<Settings>;

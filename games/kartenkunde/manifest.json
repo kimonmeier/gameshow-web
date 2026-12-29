@@ -2,11 +2,6 @@
 	"id": "kartenkunde",
 	"name": "Kartenkunde",
 	"version": "1.0.0",
-	"description": "Finde den Ort auf der Karte.",
-	"apiVersion": 1,
-	"highlights": [
-		"Marker setzen und festlegen",
-		"Wer näher liegt, bekommt den Punkt",
-		"[toWin|Punkt gewinnt|Punkte gewinnen]"
-	]
+	"description": "Finde den Ort auf der Europakarte.",
+	"apiVersion": 1
 }

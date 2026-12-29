@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto';
 import type { PlayerId, ServerGame, TeamId } from 'gameshow-sdk';
+import { bool, int, list, object, orNone, player, team, text, value } from 'gameshow-sdk/values';
 import { z } from 'zod';
 import faces from './faces.json';
 
@@ -51,7 +52,7 @@ export default {
 		{ key: 'toWin', label: 'Punkte zum Sieg', type: 'number', default: 5, min: 1, max: 20 },
 		{
 			key: 'wrongGivesPoint',
-			label: 'Bei «Ablehnen» punktet das andere Team',
+			label: 'Bei «Ablehnen» punktet die Gegenseite',
 			type: 'boolean',
 			default: true,
 		},
@@ -74,9 +75,10 @@ export default {
 		SKIP: { from: 'gamemaster', schema: z.undefined() },
 	},
 
-	create(ctx, { toWin, stepSeconds, wrongGivesPoint }, saved?: { number: number }) {
+	create(ctx, settings, saved?: { number: number }) {
 		let number = saved?.number ?? 0;
 		let face: Face | undefined;
+		let tiles: Tile[] = [];
 		let hidden: Tile[] = [];
 		let forPlayers: Tile[] = [];
 		let forStage: Tile[] = [];
@@ -84,6 +86,15 @@ export default {
 		let running = false;
 		let winner: TeamId | null = null;
 		let stop = () => {};
+
+		const cut = (photo: string[]) => photo.map((path, at) => ({ at, url: ctx.secretAsset(path) }));
+		/** Baut die offenen Felder neu auf. Was die Bühne nicht zeigt, ist noch verdeckt. */
+		function show(players: boolean[], stage: boolean[]) {
+			forPlayers = tiles.filter(({ at }) => players[at]);
+			forStage = tiles.filter(({ at }) => stage[at]);
+			hidden = tiles.filter(({ at }) => !stage[at]);
+		}
+		const visible = (list: Tile[]) => tiles.map((tile) => list.some(({ at }) => at === tile.at));
 
 		const draw = () => hidden.splice(randomInt(hidden.length), 1)[0];
 
@@ -93,7 +104,7 @@ export default {
 			forPlayers.push(tile);
 			forStage.push(tile);
 			ctx.buzzer.revealed();
-			stop = ctx.clock.after(hidden.length ? stepSeconds * 1000 : LAST_CHANCE_MS, step);
+			stop = ctx.clock.after(hidden.length ? settings.stepSeconds * 1000 : LAST_CHANCE_MS, step);
 		}
 
 		/** Bühne und Gamemaster sehen den Rest sofort, die Spieler erst mit dem Entscheid. */
@@ -108,7 +119,8 @@ export default {
 			if (!drawn) return ctx.finish();
 			face = drawn;
 			number += 1;
-			hidden = face.photo.map((path, at) => ({ at, url: ctx.secretAsset(path) }));
+			tiles = cut(face.photo);
+			hidden = [...tiles];
 			forPlayers = [];
 			forStage = [];
 			answering = null;
@@ -134,7 +146,7 @@ export default {
 			ctx.round.close(correct);
 			if (!team) return;
 			ctx.teams.addPoints(team, 1);
-			if (ctx.teams.points(team) >= toWin) ctx.finish(team);
+			if (ctx.teams.points(team) >= settings.toWin) ctx.finish(team);
 		}
 
 		return {
@@ -146,7 +158,7 @@ export default {
 					const team = ctx.teams.of(player).id;
 					ctx.sound(payload ? 'right' : 'wrong');
 					if (payload) end(team, [player]);
-					else end(wrongGivesPoint ? ctx.teams.other(team).id : null);
+					else end(settings.wrongGivesPoint ? ctx.teams.other(team).id : null);
 				}
 			},
 			repeat: next,
@@ -158,10 +170,75 @@ export default {
 				running,
 				solved: !!face && !running,
 				winner,
-				toWin,
+				toWin: settings.toWin,
 				left: ctx.remaining('faces'),
 			}),
 			save: () => ({ number }),
+			values: () => {
+				const fields = tiles.map((_, at) => `Feld ${at + 1}`);
+				return {
+					face: value(
+						'Gesuchte Person',
+						orNone(
+							object({
+								name: ['Name', text],
+								photo: [
+									'Foto, Feld für Feld',
+									list(
+										text,
+										face?.photo.map((_, i) => `Feld ${i + 1}`),
+									),
+								],
+							}),
+						),
+						() => face ?? null,
+						(next) => {
+							const [players, stage] = [visible(forPlayers), visible(forStage)];
+							const same = JSON.stringify(next?.photo) === JSON.stringify(face?.photo);
+							face = next ?? undefined;
+							if (same) return;
+							tiles = cut(face?.photo ?? []);
+							show(players, stage);
+						},
+					),
+					number: value(
+						'Nummer der Runde',
+						int(),
+						() => number,
+						(next) => (number = next),
+					),
+					forPlayers: value(
+						'Offen bei den Spielern',
+						list(bool, fields),
+						() => visible(forPlayers),
+						(next) => show(next, visible(forStage)),
+					),
+					forStage: value(
+						'Offen auf der Bühne',
+						list(bool, fields),
+						() => visible(forStage),
+						(next) => show(visible(forPlayers), next),
+					),
+					answering: value(
+						'Antwortet gerade',
+						orNone(player),
+						() => answering,
+						(next) => (answering = next),
+					),
+					running: value(
+						'Es wird geraten',
+						bool,
+						() => running,
+						(next) => (running = next),
+					),
+					winner: value(
+						'Punkt für',
+						orNone(team),
+						() => winner,
+						(next) => (winner = next),
+					),
+				};
+			},
 		};
 	},
 } satisfies ServerGame<Settings>;

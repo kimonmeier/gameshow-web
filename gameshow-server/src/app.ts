@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
 	DeskAction,
 	MIN_PROTOCOL_VERSION,
+	ValueChange,
 	Report,
 	type ClientToServerEvents,
 	type Handshake,
@@ -21,7 +22,8 @@ import { median } from './core/buzzer';
 import { readJson, writeFileSafely } from './core/json-file';
 import { Library } from './core/library';
 import { Limiter } from './core/limiter';
-import { Refused, Show } from './core/show';
+import { Refused } from './core/refused';
+import { Show } from './core/show';
 import { addressOf, createHttpHandler, sameSecret } from './http';
 
 interface SocketData {
@@ -270,18 +272,28 @@ export async function startServer(options: ServerOptions) {
 			if (parsed.kind === 'camera') show.gamemasterCamera(parsed.status);
 		});
 
-		on('desk', (input, reply: (result: Reply) => void) => {
-			const action = DeskAction.safeParse(input);
-			if (!action.success) return reply({ ok: false, error: 'Diese Eingabe geht nicht.' });
-
+		const attempt = (reply: (result: Reply) => void, action: () => void) => {
 			try {
-				show.desk(action.data);
+				action();
 				reply({ ok: true });
 			} catch (error) {
 				if (!(error instanceof Refused)) console.error(error);
 				reply({ ok: false, error: (error as Error).message });
 			}
+		};
+		on('desk', (input, reply: (result: Reply) => void) => {
+			const action = DeskAction.safeParse(input);
+			if (!action.success) return reply({ ok: false, error: 'Diese Eingabe geht nicht.' });
+
+			attempt(reply, () => show.desk(action.data));
 		});
+		on('values', (reply) => reply({ groups: show.expert.read(), canUndo: show.expert.canUndo }));
+		on('setValues', (input, reply) => {
+			const changes = ValueChange.array().max(200).safeParse(input);
+			if (!changes.success) return reply({ ok: false, error: 'Diese Eingabe geht nicht.' });
+			attempt(reply, () => show.expert.change(changes.data));
+		});
+		on('undoValues', (reply) => attempt(reply, () => show.expert.undo()));
 		on('loadSettings', (game, reply) => reply(library.settings(String(game))));
 		on('saveSettings', (game, settings, reply) =>
 			reply(library.saveSettings(String(game), settings)),

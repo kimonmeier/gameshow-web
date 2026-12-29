@@ -1,17 +1,20 @@
 <script lang="ts">
 	import type { PersonView, ShowView } from 'gameshow-lib/protocol';
 	import type { PlayerId, TeamId } from 'gameshow-sdk';
+	import { isTeamPlay, sideName } from 'gameshow-sdk/label';
 	import { act } from './act.svelte';
 
 	let { view }: { view: ShowView } = $props();
 	const fixed = $derived(view.phase === 'game');
+	const teamPlay = $derived(isTeamPlay(view.teams));
 	const columns = $derived([
 		...view.teams.map((team) => ({
 			id: team.id as TeamId | null,
-			name: team.name,
+			name: team.members.length > 1 ? team.name : sideName(team),
+			isTeam: team.members.length > 1,
 			color: team.color,
 		})),
-		{ id: null, name: 'Bank', color: '#8f86b5' },
+		{ id: null, name: 'Bank', isTeam: false, color: '#8f86b5' },
 	]);
 	let over = $state<TeamId | null | undefined>();
 
@@ -31,8 +34,10 @@
 
 <p class="muted">
 	{fixed
-		? 'Während eines Spiels bleiben die Teams.'
-		: 'Ziehe die Personen in ein Team oder wähle es aus. Pro Team sind eine oder zwei möglich.'}
+		? 'Während eines Spiels wechselt niemand den Platz.'
+		: teamPlay
+			? 'Ziehe die Personen in ein Team oder wähle es aus.'
+			: 'Es spielt jeder für sich. Ab zwei Personen auf einer Seite wird daraus ein Team.'}
 </p>
 <div class="columns">
 	{#each columns as column (column.id)}
@@ -48,7 +53,7 @@
 			ondragleave={() => (over = undefined)}
 			ondrop={(event) => drop(event, column.id)}
 		>
-			{#if column.id}
+			{#if column.isTeam}
 				<input
 					aria-label="Teamname"
 					value={column.name}
@@ -74,7 +79,7 @@
 							act({ do: 'renamePlayer', player: person.id, name: e.currentTarget.value })}
 					/>
 					<select
-						aria-label="Team von {person.name}"
+						aria-label="{teamPlay ? 'Team' : 'Seite'} von {person.name}"
 						value={person.team ?? ''}
 						disabled={fixed}
 						onchange={(e) => assign(person.id, (e.currentTarget.value || null) as TeamId | null)}

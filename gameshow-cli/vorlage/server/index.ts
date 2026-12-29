@@ -1,4 +1,5 @@
 import type { PlayerId, ServerGame } from 'gameshow-sdk';
+import { bool, object, orNone, player, text, value } from 'gameshow-sdk/values';
 import { z } from 'zod';
 
 interface Question {
@@ -41,7 +42,7 @@ export default {
 		JUDGE: { from: 'gamemaster', schema: z.boolean() },
 	},
 
-	create(ctx, { toWin }) {
+	create(ctx, settings) {
 		let current: Question | undefined;
 		let answering: PlayerId | null = null;
 		let open = false;
@@ -73,7 +74,7 @@ export default {
 					ctx.buzzer.close();
 					ctx.round.close([answering]);
 					ctx.teams.addPoints(team, 1);
-					if (ctx.teams.points(team) >= toWin) ctx.finish(team);
+					if (ctx.teams.points(team) >= settings.toWin) ctx.finish(team);
 				}
 			},
 			repeat: next,
@@ -84,6 +85,27 @@ export default {
 				answer: !open || role === 'gamemaster' ? (current?.answer ?? null) : null,
 				open,
 				left: ctx.remaining('questions'),
+			}),
+			// Für die Experten-Optionen: So kann der Gamemaster jeden Wert von Hand korrigieren.
+			values: () => ({
+				current: value(
+					'Frage',
+					orNone(object({ question: ['Frage', text], answer: ['Antwort', text] })),
+					() => current ?? null,
+					(next) => (current = next ?? undefined),
+				),
+				answering: value(
+					'Antwortet gerade',
+					orNone(player),
+					() => answering,
+					(next) => (answering = next),
+				),
+				open: value(
+					'Frage läuft',
+					bool,
+					() => open,
+					(next) => (open = next),
+				),
 			}),
 		};
 	},

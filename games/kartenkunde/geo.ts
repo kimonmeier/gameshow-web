@@ -1,4 +1,10 @@
-import type { Location } from 'gameshow-sdk/settings';
+import type { Bounds, Location } from 'gameshow-sdk/settings';
+
+/**
+ * Fester Kartenausschnitt, auf der Karte genau 16:9. Süd, West, Nord, Ost.
+ * Weiter nördlich ginge es nur kleiner, darum fehlen Island und das Nordkap.
+ */
+export const EUROPE: Bounds = [35, -30.4, 63.5, 50.4];
 
 const EARTH_KM = 6371;
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
@@ -14,6 +20,8 @@ export function distanceKm(a: Location, b: Location): number {
 
 /** Mitte auf der Kugel. Stimmt damit auch über die Datumsgrenze hinweg. */
 export function middle(points: Location[]): Location {
+	// Allein zählt genau der eigene Marker, ohne Rundungsfehler.
+	if (points.length === 1) return points[0];
 	let [x, y, z] = [0, 0, 0];
 	for (const { lat, lng } of points) {
 		x += Math.cos(rad(lat)) * Math.cos(rad(lng));

@@ -17,7 +17,6 @@ const info: GameInfo = {
 	version: '1.0.0',
 	description: '',
 	apiVersion: 1,
-	highlights: [],
 };
 const game = openPackage(
 	createPackage(

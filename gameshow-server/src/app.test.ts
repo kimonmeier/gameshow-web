@@ -52,7 +52,6 @@ function gamePackage(key: KeyObject, change: Partial<GameInfo> = {}, code = serv
 		version: '1.0.0',
 		description: '',
 		apiVersion: 1,
-		highlights: [],
 		...change,
 	};
 	return createPackage(

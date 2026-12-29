@@ -35,7 +35,11 @@
 				{mapOpen ? 'Karte schliessen' : 'Auf der Karte wählen'}
 			</button>
 		</div>
-		{#if mapOpen}<LocationPicker value={value as Location | null} {onchange} />{/if}
+		{#if mapOpen}<LocationPicker
+				value={value as Location | null}
+				bounds={field.bounds}
+				{onchange}
+			/>{/if}
 	</div>
 {:else if field.type === 'image'}
 	{const paths = $derived(((field.tiles ? value : [value]) as string[]).filter(Boolean))}

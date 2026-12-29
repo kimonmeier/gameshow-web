@@ -22,10 +22,13 @@ import type {
 	TeamId,
 	Viewer,
 } from 'gameshow-sdk';
-import { fillText, rulesText } from 'gameshow-sdk/rules';
+import { isTeamPlay, teamLabel } from 'gameshow-sdk/label';
+import { rulesText } from 'gameshow-sdk/rules';
 import { WAIT_MS, fairTime, inOrder, median, tooFast, type Buzz } from './buzzer';
 import type { Clock, TimerHandle } from './Clock';
 import { light } from './fair-play';
+import { Expert } from './expert';
+import { Refused } from './refused';
 import type { InstalledGame, Library } from './library';
 
 /** So lange bleibt ein Platz reserviert, solange die Show nicht läuft. Danach unbegrenzt. */
@@ -46,6 +49,7 @@ interface PersonState {
 	roomCamera: CameraStream;
 	connected: boolean;
 	cameraStatus: CameraStatus;
+	cameraShown: boolean;
 	cameraOffSince: number | null;
 	awaySince: number | null;
 	ready: string[];
@@ -89,9 +93,6 @@ export interface ShowHooks {
 	dismiss(player: PlayerId, reason: 'kicked'): void;
 }
 
-/** Fehler, dessen Text der Gamemaster lesen soll. */
-export class Refused extends Error {}
-
 const stream = (): CameraStream => ({
 	id: randomBytes(12).toString('hex'),
 	password: randomBytes(12).toString('hex'),
@@ -118,34 +119,34 @@ const newTeams = (): TeamState[] => [
  */
 export class Show {
 	readonly people = new Map<PlayerId, PersonState>();
-	private teams = newTeams();
-	private phase: Phase = 'lobby';
-	private started = false;
-	private targetPoints = 11;
-	private scoring: ShowView['scoring'] = 'ascending';
-	private gameNumber = 0;
-	private fairplay: FairplayLevel = 'normal';
-	private twitch = '';
-	private appAudio = true;
-	private music = false;
-	private gamemaster = {
+	teams = newTeams();
+	phase: Phase = 'lobby';
+	started = false;
+	targetPoints = 11;
+	scoring: ShowView['scoring'] = 'ascending';
+	gameNumber = 0;
+	fairplay: FairplayLevel = 'normal';
+	twitch = '';
+	appAudio = true;
+	music = false;
+	gamemaster = {
 		name: 'Gamemaster',
 		camera: stream(),
 		cameraStatus: 'none' as CameraStatus,
 		link: null as string | null,
 		connected: false,
 	};
-	private stage = { connections: 0, ready: [] as string[] };
-	private prepared: string | null = null;
-	private run: Run | null = null;
-	private result: ShowView['result'] = null;
-	private turn: { team: TeamId | null; index: number[] } = { team: null, index: [0, 0] };
-	private round: Round | null = null;
-	private rounds = 0;
-	private signals: Signal[] = [];
+	stage = { connections: 0, ready: [] as string[] };
+	prepared: string | null = null;
+	run: Run | null = null;
+	result: ShowView['result'] = null;
+	turn: { team: TeamId | null; index: number[] } = { team: null, index: [0, 0] };
+	round: Round | null = null;
+	rounds = 0;
+	signals: Signal[] = [];
 	private signalCount = 0;
 	private journal: { label: string; points: [number, number][] }[] = [];
-	private buzzer = {
+	buzzer = {
 		state: 'closed' as 'closed' | 'open' | 'taken',
 		by: null as PlayerId | null,
 		locked: new Set<TeamId>(),
@@ -154,8 +155,12 @@ export class Show {
 		last: [] as Buzz[],
 		shownAt: 0,
 		onBuzz: null as ((player: PlayerId, team: Team) => void) | null,
+		/** Mit dieser Prüfung zählt nur, wer schon bereit ist. */
+		ready: null as ((player: PlayerId) => boolean) | null,
 	};
 	private readonly secrets = new Map<string, Uint8Array>();
+	/** Direkter Zugriff auf alle Werte, nur für den Gamemaster. */
+	readonly expert: Expert;
 	joinCode = newCode();
 	stageKey = randomBytes(16).toString('hex');
 
@@ -163,7 +168,9 @@ export class Show {
 		private readonly library: Library,
 		private readonly clock: Clock,
 		private readonly hooks: ShowHooks,
-	) {}
+	) {
+		this.expert = new Expert(this, clock, library);
+	}
 
 	// ---------------------------------------------------------------- Personen
 
@@ -184,6 +191,7 @@ export class Show {
 			roomCamera: stream(),
 			connected: true,
 			cameraStatus: 'none',
+			cameraShown: false,
 			cameraOffSince: null,
 			awaySince: null,
 			ready: [],
@@ -277,18 +285,27 @@ export class Show {
 		person.roundTrips = [...person.roundTrips, ms].slice(-9);
 	}
 
-	private members(team: TeamId): PersonState[] {
+	members(team: TeamId): PersonState[] {
 		return [...this.people.values()].filter((person) => person.team === team);
 	}
 
-	private seated(): PersonState[] {
+	seated(): PersonState[] {
 		return [...this.people.values()].filter((person) => person.team !== null);
 	}
 
 	private team(id: TeamId): TeamState {
 		const team = this.teams.find((entry) => entry.id === id);
-		if (!team) throw new Refused('Dieses Team gibt es nicht.');
+		if (!team) throw new Refused('Diese Seite gibt es nicht.');
 		return team;
+	}
+
+	/** Bei einer Person ihr Name, sonst der Teamname. */
+	label(team: TeamState): string {
+		return teamLabel(this.toTeam(team), this.members(team.id));
+	}
+
+	get teamPlay(): boolean {
+		return isTeamPlay(this.teams.map(this.toTeam));
 	}
 
 	private toTeam = (team: TeamState): Team => ({
@@ -300,10 +317,14 @@ export class Show {
 
 	// ----------------------------------------------------------------- Buzzer
 
-	private openBuzzer(onBuzz: ((player: PlayerId, team: Team) => void) | null): void {
+	private openBuzzer(
+		onBuzz: ((player: PlayerId, team: Team) => void) | null,
+		ready: ((player: PlayerId) => boolean) | null = null,
+	): void {
 		this.resetBuzzer();
 		this.buzzer.state = 'open';
 		this.buzzer.onBuzz = onBuzz;
+		this.buzzer.ready = ready;
 		this.buzzer.shownAt = 0;
 	}
 
@@ -315,6 +336,7 @@ export class Show {
 			pending: [],
 			wait: null,
 			onBuzz: null,
+			ready: null,
 		});
 		this.buzzer.locked.clear();
 	}
@@ -332,6 +354,12 @@ export class Show {
 			buzzer.pending.some((buzz) => buzz.player === id)
 		) {
 			return;
+		}
+		const { ready } = buzzer;
+		if (ready) {
+			let counts = false;
+			this.guarded(() => (counts = ready(id)));
+			if (!counts) return;
 		}
 
 		buzzer.pending.push({
@@ -468,17 +496,26 @@ export class Show {
 
 	// ----------------------------------------------------------------- Punkte
 
-	private remember(label: string): void {
-		this.journal.push({
-			label,
-			points: this.teams.map((team) => [team.showPoints, team.gamePoints]),
-		});
+	points(): [number, number][] {
+		return this.teams.map((team) => [team.showPoints, team.gamePoints]);
+	}
+
+	/** Nach einer Änderung in den Experten-Optionen. */
+	expertChanged(before: [number, number][]): void {
+		if (JSON.stringify(before) !== JSON.stringify(this.points())) {
+			this.remember('Änderung in den Experten-Optionen', before);
+		}
+		this.hooks.changed();
+	}
+
+	private remember(label: string, points = this.points()): void {
+		this.journal.push({ label, points });
 		this.journal = this.journal.slice(-50);
 	}
 
 	private addGamePoints(id: TeamId, delta: number): void {
 		const team = this.team(id);
-		this.remember(`${delta > 0 ? '+' : ''}${delta} für ${team.name}`);
+		this.remember(`${delta > 0 ? '+' : ''}${delta} für ${this.label(team)}`);
 		team.gamePoints = Math.max(team.gamePoints + delta, 0);
 	}
 
@@ -582,8 +619,8 @@ export class Show {
 				},
 			},
 			buzzer: {
-				open: (onBuzz) => {
-					if (alive()) this.openBuzzer(onBuzz);
+				open: (onBuzz, options) => {
+					if (alive()) this.openBuzzer(onBuzz, options?.ready);
 				},
 				lock: (team) => {
 					if (alive()) this.buzzer.locked.add(team);
@@ -645,11 +682,13 @@ export class Show {
 		return this.secrets.get(address);
 	}
 
-	private createRun(game: InstalledGame, saved?: unknown): Run {
+	private createRun(game: InstalledGame, saved?: unknown, changed?: object): Run {
 		const { settings, problems } = this.library.settings(game.package.manifest.id)!;
 		if (problems.length > 0) {
 			throw new Refused(`Einstellungen unvollständig: ${problems.slice(0, 3).join('; ')}`);
 		}
+		Object.assign(settings, changed);
+		this.expert.forget();
 
 		const run: Run = {
 			game,
@@ -751,11 +790,11 @@ export class Show {
 				break;
 			case 'assign': {
 				const person = this.person(action.player);
-				if (this.run) throw new Refused('Während eines Spiels bleiben die Teams.');
+				if (this.run) throw new Refused('Während eines Spiels wechselt niemand den Platz.');
 				if (action.team) {
 					this.team(action.team);
 					if (person.team !== action.team && this.members(action.team).length >= MAX_TEAM_SIZE) {
-						throw new Refused('Das Team ist voll.');
+						throw new Refused('Dort spielen schon zwei Personen.');
 					}
 				}
 				person.team = action.team;
@@ -775,8 +814,15 @@ export class Show {
 			case 'points': {
 				const team = this.team(action.team);
 				const key = action.kind === 'show' ? 'showPoints' : 'gamePoints';
-				this.remember(`${action.delta > 0 ? '+' : ''}${action.delta} von Hand für ${team.name}`);
+				this.remember(
+					`${action.delta > 0 ? '+' : ''}${action.delta} von Hand für ${this.label(team)}`,
+				);
 				team[key] = Math.max(team[key] + action.delta, 0);
+				break;
+			}
+			case 'showCamera': {
+				const people = action.player ? [this.person(action.player)] : [...this.people.values()];
+				people.forEach((person) => (person.cameraShown = action.on));
 				break;
 			}
 			case 'undo': {
@@ -791,10 +837,7 @@ export class Show {
 			case 'startShow':
 				this.started = true;
 				this.phase = 'pause';
-				this.people.forEach((person) => {
-					if (person.reaper !== null) this.clock.cancel(person.reaper);
-					person.reaper = null;
-				});
+				this.keepSeats();
 				break;
 			case 'resetShow':
 				this.dropRun();
@@ -809,6 +852,7 @@ export class Show {
 					journal: [],
 				});
 				this.turn = { team: null, index: [0, 0] };
+				this.people.forEach((person) => (person.cameraShown = false));
 				this.teams.forEach((team) => {
 					team.showPoints = 0;
 					team.gamePoints = 0;
@@ -891,6 +935,14 @@ export class Show {
 		this.hooks.changed();
 	}
 
+	/** Ab jetzt verfällt kein Platz mehr. */
+	keepSeats(): void {
+		this.people.forEach((person) => {
+			if (person.reaper !== null) this.clock.cancel(person.reaper);
+			person.reaper = null;
+		});
+	}
+
 	private person(id: PlayerId): PersonState {
 		const person = this.people.get(id);
 		if (!person) throw new Refused('Diese Person ist nicht mehr dabei.');
@@ -942,7 +994,9 @@ export class Show {
 		const sizes = this.teams.map((team) => this.members(team.id).length);
 		if (sizes.some((size) => !game.server.teamSizes.includes(size))) {
 			throw new Refused(
-				`${game.package.manifest.name} geht mit ${game.server.teamSizes.join(' oder ')} pro Team.`,
+				`${game.package.manifest.name} geht nur ${game.server.teamSizes
+					.map((size) => `${size} gegen ${size}`)
+					.join(' oder ')}.`,
 			);
 		}
 		const blockers = this.blockers();
@@ -963,7 +1017,7 @@ export class Show {
 		const points = this.scoring === 'ascending' ? this.gameNumber : 1;
 
 		if (winner) {
-			this.remember(`Spielsieg ${this.team(winner).name}`);
+			this.remember(`Spielsieg ${this.label(this.team(winner))}`);
 			this.team(winner).showPoints += points;
 		}
 		this.dropRun();
@@ -1024,7 +1078,6 @@ export class Show {
 		const { run, round } = this;
 		const person = me ? this.people.get(me) : undefined;
 		const shown = run?.game ?? (this.prepared ? this.library.get(this.prepared) : undefined);
-		const rules = this.rules();
 		const roundOpen = !!round && round.closedAt === null;
 		const viewer: Viewer | null =
 			role === 'player'
@@ -1054,6 +1107,7 @@ export class Show {
 				team: entry.team,
 				camera: entry.camera,
 				cameraStatus: entry.cameraStatus,
+				cameraShown: entry.cameraShown,
 			})),
 			gamemaster: this.gamemaster,
 			twitch: this.twitch,
@@ -1084,10 +1138,8 @@ export class Show {
 						id: shown.package.manifest.id,
 						hash: shown.package.hash,
 						name: shown.package.manifest.name,
-						highlights: rules
-							? shown.package.manifest.highlights.map((line) => fillText(line, rules.settings))
-							: [],
 						over: run?.over ?? null,
+						goal: Number(run?.settings.toWin) || null,
 						view: run && viewer ? this.gameView(run, viewer) : null,
 					}
 				: null,
@@ -1110,7 +1162,6 @@ export class Show {
 
 	private deskView(shown: InstalledGame | undefined): DeskView {
 		const rules = this.rules();
-		const teamPlay = this.teams.some((team) => this.members(team.id).length > 1);
 		const hash = shown?.package.hash;
 		const [first] = this.buzzer.last;
 
@@ -1118,7 +1169,7 @@ export class Show {
 			joinCode: this.joinCode,
 			stageKey: this.stageKey,
 			games: this.library.list(),
-			rulesText: rules && rulesText(rules.text, teamPlay, rules.settings),
+			rulesText: rules && rulesText(rules.text, this.teamPlay, rules.settings),
 			status: Object.fromEntries(
 				[...this.people.values()].map((person) => [
 					person.id,
@@ -1158,14 +1209,17 @@ export class Show {
 
 		return {
 			version: 1,
-			people: [...this.people.values()].map(({ id, name, token, team, camera, roomCamera }) => ({
-				id,
-				name,
-				token,
-				team,
-				camera,
-				roomCamera,
-			})),
+			people: [...this.people.values()].map(
+				({ id, name, token, team, camera, roomCamera, cameraShown }) => ({
+					id,
+					name,
+					token,
+					team,
+					camera,
+					roomCamera,
+					cameraShown,
+				}),
+			),
 			teams: this.teams,
 			phase: this.phase,
 			started: this.started,
@@ -1184,6 +1238,10 @@ export class Show {
 			run: this.run && {
 				hash: this.run.game.package.hash,
 				over: this.run.over,
+				// Ohne Listen: Die liegen schon bei den Einstellungen.
+				settings: Object.fromEntries(
+					Object.entries(this.run.settings).filter(([, value]) => !Array.isArray(value)),
+				),
 				saved: game ?? null,
 			},
 		};
@@ -1196,6 +1254,8 @@ export class Show {
 		for (const person of saved.people) {
 			this.people.set(person.id, {
 				...person,
+				// Ein Stand aus einer älteren Version kennt das noch nicht.
+				cameraShown: person.cameraShown ?? saved.started,
 				connected: false,
 				cameraStatus: 'none',
 				cameraOffSince: null,
@@ -1218,7 +1278,7 @@ export class Show {
 		try {
 			if (!game) throw new Error('Paket nicht mehr installiert');
 			const { team } = turn;
-			this.createRun(game, run.saved ?? undefined).over = run.over;
+			this.createRun(game, run.saved ?? undefined, run.settings).over = run.over;
 			// Das Spiel darf den Zug beim Fortsetzen selbst setzen, sonst gilt der alte.
 			this.turn.team ??= run.over ? null : team;
 			this.clock.pause();

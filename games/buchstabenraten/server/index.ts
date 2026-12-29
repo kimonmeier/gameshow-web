@@ -1,5 +1,16 @@
 import { randomInt } from 'node:crypto';
 import type { PlayerId, ServerGame, TeamId } from 'gameshow-sdk';
+import {
+	bool,
+	list,
+	object,
+	orNone,
+	player,
+	setValue,
+	team,
+	text,
+	value,
+} from 'gameshow-sdk/values';
 import { z } from 'zod';
 import words from './words.json';
 
@@ -68,7 +79,7 @@ export default {
 		SKIP: { from: 'gamemaster', schema: z.undefined() },
 	},
 
-	create(ctx, { toWin, stepSeconds }) {
+	create(ctx, settings) {
 		const shown = new Set<number>();
 		const out = new Set<TeamId>();
 		let entry: Word | undefined;
@@ -78,12 +89,22 @@ export default {
 		let running = false;
 		let stop = () => {};
 
+		function use(next: Word | undefined) {
+			entry = next;
+			// Ein grosser Buchstabe würde den Anfang verraten, ein Leerzeichen die Länge.
+			letters = [...(entry?.word ?? '').toLocaleLowerCase('de').replace(/\s/g, '')];
+			for (const at of [...shown]) if (at >= letters.length) shown.delete(at);
+		}
+
 		function step() {
 			const hidden = letters.map((_, i) => i).filter((i) => !shown.has(i));
 			if (hidden.length === 0) return end(null);
 			shown.add(hidden[randomInt(hidden.length)]);
 			ctx.buzzer.revealed();
-			stop = ctx.clock.after(hidden.length === 1 ? LAST_CHANCE_MS : stepSeconds * 1000, step);
+			stop = ctx.clock.after(
+				hidden.length === 1 ? LAST_CHANCE_MS : settings.stepSeconds * 1000,
+				step,
+			);
 		}
 
 		function listen() {
@@ -93,16 +114,14 @@ export default {
 				answering = player;
 			});
 			for (const team of out) ctx.buzzer.lock(team);
-			stop = ctx.clock.after(stepSeconds * 1000, step);
+			stop = ctx.clock.after(settings.stepSeconds * 1000, step);
 		}
 
 		function next() {
 			const drawn = ctx.draw<Word>('words');
 			if (!drawn) return ctx.finish();
-			entry = drawn;
-			// Ein grosser Buchstabe würde den Anfang verraten, ein Leerzeichen die Länge.
-			letters = [...entry.word.toLocaleLowerCase('de').replace(/\s/g, '')];
 			shown.clear();
+			use(drawn);
 			out.clear();
 			answering = null;
 			winner = null;
@@ -121,7 +140,7 @@ export default {
 			winner = ctx.teams.of(player).id;
 			ctx.teams.addPoints(winner, 1);
 			ctx.sound('right');
-			if (ctx.teams.points(winner) >= toWin) ctx.finish(winner);
+			if (ctx.teams.points(winner) >= settings.toWin) ctx.finish(winner);
 		}
 
 		return {
@@ -149,8 +168,44 @@ export default {
 				solved: !!entry && !running,
 				winner,
 				running,
-				toWin,
+				toWin: settings.toWin,
 				left: ctx.remaining('words'),
+			}),
+			values: () => ({
+				entry: value(
+					'Gesuchtes Wort',
+					orNone(object({ hint: ['Hinweis', text], word: ['Wort', text] })),
+					() => entry ?? null,
+					(next) => use(next ?? undefined),
+				),
+				shown: value(
+					'Aufgedeckte Buchstaben',
+					list(bool, letters),
+					() => letters.map((_, at) => shown.has(at)),
+					(next) => {
+						shown.clear();
+						next.forEach((on, at) => on && at < letters.length && shown.add(at));
+					},
+				),
+				out: setValue('Schon falsch geraten', team, out),
+				answering: value(
+					'Antwortet gerade',
+					orNone(player),
+					() => answering,
+					(next) => (answering = next),
+				),
+				running: value(
+					'Es wird geraten',
+					bool,
+					() => running,
+					(next) => (running = next),
+				),
+				winner: value(
+					'Punkt für',
+					orNone(team),
+					() => winner,
+					(next) => (winner = next),
+				),
 			}),
 		};
 	},

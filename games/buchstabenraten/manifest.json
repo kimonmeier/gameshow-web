@@ -3,11 +3,5 @@
 	"name": "Buchstabenraten",
 	"version": "1.0.0",
 	"description": "Erkenne das Wort vor den anderen.",
-	"apiVersion": 1,
-	"highlights": [
-		"Buchstabe für Buchstabe taucht auf",
-		"Leertaste drücken und laut antworten",
-		"Falsch: raus für dieses Wort",
-		"[toWin|Punkt gewinnt|Punkte gewinnen]"
-	]
+	"apiVersion": 1
 }
