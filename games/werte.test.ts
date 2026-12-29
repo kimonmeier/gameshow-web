@@ -75,13 +75,13 @@ describe('Korrigieren', () => {
 		expect(table.master().word).toBe('Bern');
 	});
 
-	it('deckt auf der Bühne ein Feld auf, ohne es den Spielern zu zeigen', async () => {
+	it('deckt ein Feld auf, für alle gleich', async () => {
 		const table = await start('gesichter');
-		const { forStage } = table.values().game;
-		const next = forStage.map((_: boolean, at: number) => at === 5);
-		table.set('game', { forStage: next });
-		expect(table.stage().tiles.map(({ at }: { at: number }) => at)).toEqual([5]);
-		expect(table.player(table.a).tiles).toEqual([]);
+		const { open } = table.values().game;
+		table.set('game', { open: open.map((_: boolean, at: number) => at === 5) });
+		for (const view of [table.stage(), table.player(table.a), table.master()]) {
+			expect(view.tiles.map(({ at }: { at: number }) => at)).toEqual([5]);
+		}
 	});
 
 	it('tauscht Flaggen und das gesuchte Land', async () => {

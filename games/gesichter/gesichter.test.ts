@@ -25,30 +25,40 @@ describe('Gesichter', () => {
 		expect(table.master().name).toBe('Clown');
 	});
 
-	it('zeigt den Schnelldurchlauf zuerst nur Bühne und Gamemaster', () => {
+	it('deckt nach dem Urteil den Rest schnell auf, für alle gleich', () => {
 		const table = start();
 		table.buzz(table.a);
-		table.advance(2_000);
-		expect(table.stage().tiles).toHaveLength(16);
-		expect(table.master().tiles).toHaveLength(16);
-		expect(table.player(table.a).tiles).toHaveLength(1);
+		table.advance(5_000);
+		expect(table.stage().tiles).toHaveLength(1);
 		table.gm('JUDGE', true);
-		expect(table.player(table.a).tiles).toHaveLength(16);
+		table.advance(500);
+		const { tiles } = table.stage();
+		expect(tiles.length).toBeGreaterThan(3);
+		expect(tiles.length).toBeLessThan(16);
+		expect(table.player(table.a).tiles).toEqual(tiles);
+		expect(table.player(table.b).tiles).toEqual(tiles);
+		expect(table.stage()).toMatchObject({ step: 'rush', right: null, name: null });
+		expect(table.points()).toEqual([0, 0]);
+		table.advance(3_000);
+		expect(table.stage()).toMatchObject({ step: 'solved', right: true, name: 'Clown' });
+		expect(table.points()).toEqual([1, 0]);
 	});
 
-	it('gibt bei «Ablehnen» dem anderen Team den Punkt', () => {
+	it('gibt bei «Falsch» dem anderen Team den Punkt', () => {
 		const table = start({ size: 2 });
 		table.buzz(table.c);
 		table.gm('JUDGE', false);
+		table.advance(3_000);
 		expect(table.points()).toEqual([0, 1]);
 	});
 
-	it('gibt auf Wunsch bei «Ablehnen» niemandem einen Punkt', () => {
+	it('gibt auf Wunsch bei «Falsch» niemandem einen Punkt', () => {
 		const table = start({ settings: { wrongGivesPoint: false } });
 		table.buzz(table.a);
 		table.gm('JUDGE', false);
+		table.advance(3_000);
 		expect(table.points()).toEqual([0, 0]);
-		expect(table.stage().solved).toBe(true);
+		expect(table.stage().step).toBe('solved');
 	});
 
 	it('endet bei fünf Punkten', () => {
@@ -56,6 +66,7 @@ describe('Gesichter', () => {
 		for (let i = 0; i < 5; i++) {
 			table.buzz(table.b);
 			table.gm('JUDGE', true);
+			table.advance(3_000);
 			table.gm('NEXT');
 		}
 		expect(table.over()).toEqual({ winner: table.cyan });

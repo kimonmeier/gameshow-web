@@ -5,5 +5,7 @@ import Stage from './Stage.svelte';
 export default {
 	apiVersion: 1,
 	stage: view(Stage),
+	// Das Gesicht füllt das Bild, die Kameras liegen an den Seiten.
+	tall: true,
 	gamemaster: view(Gamemaster),
 } satisfies ClientGame;
