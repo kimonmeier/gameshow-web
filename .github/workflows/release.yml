@@ -2,6 +2,7 @@ name: Release
 
 # Ein Tag wie v1.0.0 oder v1.1.0-beta.1 baut Installer, Spiele und Server.
 # Das Ergebnis liegt als Entwurf unter Releases und geht erst nach dem Freigeben an die Apps.
+# Das Docker-Image des Servers ist dagegen sofort da: ghcr.io/<konto>/gameshow-server.
 on:
   push:
     tags: ['v*']
@@ -40,3 +41,32 @@ jobs:
           cp games/dist/*.gsgame paket/spiele/
           7z a "gameshow-server-$GITHUB_REF_NAME.zip" ./paket/*
           gh release upload "$GITHUB_REF_NAME" games/dist/*.gsgame "gameshow-server-$GITHUB_REF_NAME.zip" --clobber
+
+  docker:
+    # Erst wenn Tests und App durch sind.
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image bauen
+        env:
+          GSGAME_KEY: ${{ secrets.GSGAME_KEY }}
+        run: docker build --build-arg RELEASE=1 --secret id=gsgame_key,env=GSGAME_KEY -t gameshow-server .
+      - name: Image prüfen
+        run: bash scripts/docker-pruefen.sh gameshow-server
+      - name: Image veröffentlichen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/gameshow-server"
+          tags=("${GITHUB_REF_NAME#v}")
+          # Eine Beta (v1.1.0-beta.1) wird nie zu «latest».
+          [[ "$GITHUB_REF_NAME" == *-* ]] || tags+=(latest)
+          for tag in "${tags[@]}"; do
+            docker tag gameshow-server "$image:$tag"
+            docker push "$image:$tag"
+          done

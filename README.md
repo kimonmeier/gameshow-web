@@ -77,18 +77,32 @@ show.example.ch {
 
 ### Server mit Docker
 
-Das Image enthält den Server und alle Spiele. Bauen, im Ordner des Projekts:
+Jedes Release veröffentlicht den Server mit allen Spielen als Image. Es passt zur App aus demselben Release:
+
+```
+docker pull ghcr.io/kimonmeier/gameshow-server:latest
+```
+
+Eine feste Version geht mit `:1.0.0` statt `:latest`, eine Beta nur so. Beim ersten Mal ist das Paket auf GitHub privat: Entweder unter «Packages» auf öffentlich stellen oder auf dem Server mit `docker login ghcr.io` anmelden.
+
+Selbst bauen, im Ordner des Projekts:
 
 ```
 docker build --secret id=gsgame_key,src=.keys/dev.pem -t gameshow-server .
 ```
 
-Der Schlüssel muss derselbe sein, mit dem die App gebaut wurde, sonst lehnt sie die Spiele ab. Für eine selbst gebaute App ist das `.keys/dev.pem` (entsteht beim ersten `yarn build`), für eine veröffentlichte `signierschluessel.pem` aus dem Ordner `.gameshow` in deinem Benutzerordner. Er wird nur beim Bauen gebraucht und landet nicht im Image.
-
-Starten:
+Das passt zu einer App, die auf demselben PC gebaut wurde (`.keys/dev.pem` entsteht beim ersten `yarn build`). Für die App aus einem Release braucht es deinen Schlüssel für Veröffentlichungen, sonst lehnt sie die Spiele ab:
 
 ```
-docker run -d --name gameshow --restart unless-stopped -p 127.0.0.1:3001:3001 -v gameshow-daten:/data -e GAMEMASTER_SECRET=dein-passwort -e TRUST_PROXY=1 gameshow-server
+docker build --no-cache --build-arg RELEASE=1 --secret id=gsgame_key,src=<Benutzerordner>/.gameshow/signierschluessel.pem -t gameshow-server .
+```
+
+`--no-cache` ist nötig, weil Docker einen anderen Schlüssel nicht bemerkt und sonst die alten Spiele nimmt. Der Schlüssel wird nur beim Bauen gebraucht und landet nicht im Image.
+
+Starten (selbst gebaut am Schluss `gameshow-server` statt `ghcr.io/…`):
+
+```
+docker run -d --name gameshow --restart unless-stopped -p 127.0.0.1:3001:3001 -v gameshow-daten:/data -e GAMEMASTER_SECRET=dein-passwort -e TRUST_PROXY=1 ghcr.io/kimonmeier/gameshow-server
 ```
 
 Spielstand, hochgeladene Spiele und Bilder liegen im Volume `gameshow-daten` und überstehen ein neues Image. Davor gehört derselbe Proxy wie oben. Zum Ausprobieren im eigenen Netz ohne Proxy: `-p 3001:3001` und `TRUST_PROXY` weglassen.
