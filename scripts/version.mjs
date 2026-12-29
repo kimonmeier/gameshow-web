@@ -62,10 +62,9 @@ export function renderSection(version, date, commits) {
 
 const sections = (changelog) => changelog.split(/^(?=## )/m).slice(1);
 
-/** Neuster Abschnitt zuoberst. Betas fallen weg, denn der neue enthält alles seit der letzten fertigen Version. */
+/** Neuster Abschnitt zuoberst. */
 export function addSection(changelog, section) {
-	const old = sections(changelog).filter((s) => !/^## \S+-beta\./.test(s));
-	return [HEAD, section, ...old].map((s) => s.trimEnd()).join('\n\n') + '\n';
+	return [HEAD, section, ...sections(changelog)].map((s) => s.trimEnd()).join('\n\n') + '\n';
 }
 
 export function findSection(changelog, version) {
@@ -97,7 +96,8 @@ function main(args) {
 	const unknown = args.find((a) => !['--beta', '--dry-run'].includes(a));
 	if (unknown) throw new Error(`Unbekannt: ${unknown}`);
 
-	const last = latestStable(lines(git('tag', '--merged', 'HEAD')));
+	const tags = lines(git('tag'));
+	const last = latestStable(tags);
 	if (!last) throw new Error('Kein Tag wie v1.0.0 gefunden. Ist die ganze Geschichte geladen?');
 	const raw = git('log', '--no-merges', '--format=%H%x1f%s%x1f%b%x1e', `v${last}..HEAD`)
 		.split('\x1e')
@@ -113,14 +113,13 @@ function main(args) {
 			`Nicht im Changelog, kein Conventional Commit: ${c.hash.slice(0, 7)} ${c.subject}`,
 		);
 
-	const version = nextVersion(last, commits, {
-		beta: args.includes('--beta'),
-		tags: lines(git('tag')),
-	});
-	if (!version)
-		throw new Error(
+	const version = nextVersion(last, commits, { beta: args.includes('--beta'), tags });
+	if (!version) {
+		console.log(
 			`Seit v${last} gibt es kein feat, fix, perf oder revert. Nichts zu veröffentlichen.`,
 		);
+		return;
+	}
 
 	const section = renderSection(version, new Date().toISOString().slice(0, 10), commits);
 	console.log(`v${last} -> v${version}\n\n${section}`);

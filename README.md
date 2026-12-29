@@ -61,7 +61,12 @@ Einmalig:
 2. Den Inhalt der Datei auf GitHub als Secret `GSGAME_KEY` hinterlegen, `gameshow-sdk/trusted-keys.json` einchecken.
 3. Wahlweise `SENTRY_DSN` als Secret für Fehlerberichte.
 
-Danach jedes Mal auf GitHub: «Actions» → «Release» → «Run workflow» auf dem Branch `release`. Der Lauf prüft den Code, bestimmt die Version, ergänzt `CHANGELOG.md` und setzt den Tag. Version und Tag nie von Hand setzen. GitHub baut einen Entwurf unter «Releases», der Changelog steht schon drin. Erst wenn du ihn freigibst, holen ihn die Apps. Mit dem Haken «Als Beta veröffentlichen» (`1.1.0-beta.1`) geht er nur an Apps mit eingeschalteter Beta. Das Docker-Image ist sofort da.
+Danach läuft alles über Pull Requests:
+
+1. Jede Änderung kommt per PR in den Branch `beta`. Nach dem Merge erscheint von selbst eine Beta (`1.1.0-beta.1`). Sie geht nur an Apps mit eingeschalteter Beta.
+2. Für die fertige Version von Hand einen PR von `beta` in `release` öffnen und mit **«Create a merge commit»** mergen. Danach erscheint von selbst `1.1.0` mit Changelog und geht an alle Apps. Mit «Squash» zählen die alten Commits beim nächsten Mal nochmals.
+
+Der Lauf prüft zuerst den Code. Version, Tag und `CHANGELOG.md` nie von Hand ändern. Veröffentlicht wird erst, wenn auch das Docker-Image fertig ist. Scheitert ein Schritt, auf GitHub «Re-run failed jobs» wählen.
 
 Die Version folgt aus den Commits seit dem letzten Release ([Conventional Commits](https://www.conventionalcommits.org/de)), der stärkste zählt:
 
@@ -72,7 +77,7 @@ Die Version folgt aus den Commits seit dem letzten Release ([Conventional Commit
 | `feat!: …` oder `BREAKING CHANGE: …` im Text | 1.0.2 → 2.0.0 |
 | `chore`, `docs`, `ci`, `refactor`, `test` … | kein Release, nicht im Changelog |
 
-Commits ohne so einen Anfang fehlen im Changelog, der Lauf listet sie auf. Bei «Squash and merge» zählt der Titel des Pull Requests. Vorher ansehen, ohne etwas zu ändern: `node scripts/version.mjs --dry-run`
+Commits ohne so einen Anfang fehlen im Changelog, der Lauf listet sie auf. Bei «Squash and merge» in `beta` zählt der Titel des Pull Requests. Vorher ansehen, ohne etwas zu ändern: `node scripts/version.mjs --dry-run`
 
 Windows zeigt beim ersten Installieren «Unbekannter Herausgeber», weil die App kein bezahltes Zertifikat hat.
 
@@ -94,7 +99,7 @@ Jedes Release veröffentlicht den Server mit allen Spielen als Image. Es passt z
 docker pull ghcr.io/kimonmeier/gameshow-server:latest
 ```
 
-Eine feste Version geht mit `:1.0.0` statt `:latest`, eine Beta nur so. Beim ersten Mal ist das Paket auf GitHub privat: Entweder unter «Packages» auf öffentlich stellen oder auf dem Server mit `docker login ghcr.io` anmelden.
+Eine feste Version geht mit `:1.0.0` statt `:latest`, die neuste Beta mit `:beta`. Beim ersten Mal ist das Paket auf GitHub privat: Entweder unter «Packages» auf öffentlich stellen oder auf dem Server mit `docker login ghcr.io` anmelden.
 
 Selbst bauen, im Ordner des Projekts:
 

@@ -44,17 +44,14 @@ test('findet die letzte fertige Version', () => {
 	assert.equal(latestStable([]), undefined);
 });
 
-test('schreibt den Changelog, die fertige Version ersetzt ihre Betas', () => {
+test('schreibt den Changelog, neuster Abschnitt zuoberst', () => {
 	const section = (version) =>
 		renderSection(version, '2027-01-01', [
 			commit('feat(app): a'),
 			commit('fix: b'),
 			commit('ci: c'),
 		]);
-	let text = addSection('', section('1.0.0'));
-	text = addSection(text, section('1.1.0-beta.1'));
-	assert.match(text, /## 1\.1\.0-beta\.1 /);
-	text = addSection(text, section('1.1.0'));
+	const text = addSection(addSection('', section('1.0.0')), section('1.1.0'));
 	assert.deepEqual(text.match(/^## \S+/gm), ['## 1.1.0', '## 1.0.0']);
 	assert.equal(
 		findSection(text, '1.1.0'),

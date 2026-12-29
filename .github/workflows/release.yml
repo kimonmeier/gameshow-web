@@ -1,26 +1,19 @@
 name: Release
 
-# Von Hand starten: Actions → Release → Run workflow.
-# Die Commits seit dem letzten Release bestimmen Version und Changelog (scripts/version.mjs).
-# Danach entstehen der Tag, der Installer, die Spiele und der Server.
-# Das Ergebnis liegt als Entwurf unter Releases und geht erst nach dem Freigeben an die Apps.
-# Das Docker-Image des Servers ist dagegen sofort da: ghcr.io/<konto>/gameshow-server.
+# Ein Merge in «beta» veröffentlicht eine Beta, ein Merge von «beta» in «release» die fertige Version.
+# Die Commits seit der letzten fertigen Version bestimmen Version und Changelog (scripts/version.mjs).
+# Erst wenn App und Docker-Image fertig sind, geht der Release an die Apps.
 on:
-  workflow_dispatch:
-    inputs:
-      beta:
-        description: Als Beta veröffentlichen
-        type: boolean
-        default: false
+  push:
+    branches: [beta, release]
 
 permissions:
   contents: read
 
-concurrency: release
+concurrency: release-${{ github.ref_name }}
 
 jobs:
   pruefen:
-    if: github.ref == 'refs/heads/release'
     uses: ./.github/workflows/ci.yml
 
   version:
@@ -29,6 +22,7 @@ jobs:
     permissions:
       contents: write
     outputs:
+      # Leer, wenn es nichts zu veröffentlichen gibt.
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
@@ -40,8 +34,9 @@ jobs:
           node-version: 24
       - name: Version und Changelog bestimmen
         id: version
-        run: node scripts/version.mjs ${{ inputs.beta && '--beta' || '' }}
+        run: node scripts/version.mjs ${{ github.ref_name == 'beta' && '--beta' || '' }}
       - name: Commit und Tag pushen
+        if: steps.version.outputs.version
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -50,11 +45,37 @@ jobs:
           git add CHANGELOG.md gameshow-desktop/package.json
           git commit -m "chore(release): v$VERSION"
           git tag "v$VERSION"
-          # Beides oder nichts, auch wenn inzwischen jemand gepusht hat.
-          git push --atomic origin HEAD:refs/heads/release "refs/tags/v$VERSION"
+          if [[ "$GITHUB_REF_NAME" == beta ]]; then
+            # Eine Beta lebt nur als Tag. So kommt sich der PR von beta in release nie in die Quere.
+            git push origin "refs/tags/v$VERSION"
+          else
+            # Beides oder nichts, auch wenn inzwischen jemand gepusht hat.
+            git push --atomic origin HEAD:refs/heads/release "refs/tags/v$VERSION"
+          fi
+
+  beta-nachziehen:
+    # Changelog und Version des Release kommen auch in den Branch beta.
+    needs: version
+    if: github.ref_name == 'release' && needs.version.outputs.version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: beta
+          fetch-depth: 0
+      - env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git merge --no-edit "v$VERSION"
+          git push origin HEAD:refs/heads/beta
 
   windows:
     needs: version
+    if: needs.version.outputs.version
     runs-on: windows-latest
     permissions:
       contents: write
@@ -88,9 +109,7 @@ jobs:
         shell: bash
         run: |
           node scripts/version.mjs --notes "${TAG#v}" > notizen.md
-          beta=false
-          [[ "$TAG" != *-* ]] || beta=true
-          gh release edit "$TAG" --notes-file notizen.md --prerelease=$beta
+          gh release edit "$TAG" --notes-file notizen.md
 
   docker:
     # Erst wenn Tests und App durch sind.
@@ -117,10 +136,24 @@ jobs:
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/gameshow-server"
-          tags=("$VERSION")
-          # Eine Beta (v1.1.0-beta.1) wird nie zu «latest».
-          [[ "$VERSION" == *-* ]] || tags+=(latest)
-          for tag in "${tags[@]}"; do
+          # Eine Beta (1.1.0-beta.1) wird nie zu «latest».
+          [[ "$VERSION" == *-* ]] && channel=beta || channel=latest
+          for tag in "$VERSION" "$channel"; do
             docker tag gameshow-server "$image:$tag"
             docker push "$image:$tag"
           done
+
+  veroeffentlichen:
+    # Ab hier holen sich die Apps die neue Version.
+    needs: [version, docker]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.version.outputs.version }}
+    steps:
+      - run: |
+          [[ "$TAG" == *-* ]] && beta=true || beta=false
+          gh release edit "$TAG" --draft=false --prerelease=$beta
