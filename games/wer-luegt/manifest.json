@@ -1,0 +1,7 @@
+{
+	"id": "wer-luegt",
+	"name": "Wer lügt?",
+	"version": "1.0.0",
+	"description": "Antworten laufen durch, eine davon ist gelogen. Wer sie zuerst erwischt, bekommt den Punkt.",
+	"apiVersion": 1
+}
