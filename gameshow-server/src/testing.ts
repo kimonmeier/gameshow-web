@@ -23,7 +23,11 @@ function fakeLibrary(
 		file: null,
 	};
 
-	const read = () => readSettings(game.settings, settings);
+	const read = () => {
+		const result = readSettings(game.settings, settings);
+		if (!result.problems.length) result.problems.push(...(game.check?.(result.settings) ?? []));
+		return result;
+	};
 	const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 	return {
