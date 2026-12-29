@@ -1,0 +1,7 @@
+{
+	"id": "toleranzjahre",
+	"name": "Toleranzjahre",
+	"version": "1.0.0",
+	"description": "Jahr tippen, dann wächst der erlaubte Abstand. Wer wagt es zuerst?",
+	"apiVersion": 1
+}
