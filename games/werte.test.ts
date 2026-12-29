@@ -11,10 +11,12 @@ async function start(folder: string, settings: Record<string, unknown> = {}, pra
 	const { default: game } = (await import(`${root}/${folder}/server/index.ts`)) as {
 		default: ServerGame;
 	};
-	const list = `${root}/${folder}/secret/laender.json`;
-	const files: Record<string, string> = existsSync(list)
-		? { 'laender.json': readFileSync(list, 'utf8') }
-		: {};
+	const secret = `${root}/${folder}/secret`;
+	const files = Object.fromEntries(
+		(existsSync(secret) ? readdirSync(secret) : [])
+			.filter((name) => name.endsWith('.json'))
+			.map((name) => [name, readFileSync(`${secret}/${name}`, 'utf8')]),
+	);
 	const table = playtest(game, { size: 2, settings, files, practice });
 	table.gm('NEXT');
 	return table;
@@ -56,15 +58,23 @@ describe.each(folders)('Werte von %s', (folder) => {
 	});
 });
 
-/** Was nur der eigenen Eingabe dient. Alles andere sehen Bühne und Spieler gleich. */
+/**
+ * Was nur der eigenen Eingabe dient. Alles andere sehen Bühne und Spieler gleich. Gehört
+ * zum Spiel, dass ein Team mehr weiss, nennt sein Serverteil diese Felder in `personal`.
+ */
 const INPUT = ['mine', 'middle', 'markers'];
 
 describe.each(folders)('Das Bild von %s', (folder) => {
 	it('ist für Bühne, Spieler und Bank dasselbe, bis auf die Eingaben', async () => {
 		const table = await start(folder);
+		const { personal = [] } = (await import(`${root}/${folder}/server/index.ts`)) as {
+			personal?: string[];
+		};
 		const same = () => {
 			const shared = (view: object) =>
-				Object.fromEntries(Object.entries(view).filter(([key]) => !INPUT.includes(key)));
+				Object.fromEntries(
+					Object.entries(view).filter(([key]) => ![...INPUT, ...personal].includes(key)),
+				);
 			for (const id of table.ids) expect(shared(table.player(id))).toEqual(shared(table.stage()));
 			expect(table.full('gamemaster').desk!.picture).toEqual(table.stage());
 		};
@@ -78,7 +88,8 @@ describe.each(folders)('Das Bild von %s', (folder) => {
 		same();
 		table.advance(200_000);
 		// Ab hier gibt es keine Eingaben mehr.
-		for (const id of table.ids) expect(table.player(id)).toEqual(table.stage());
+		if (personal.length) same();
+		else for (const id of table.ids) expect(table.player(id)).toEqual(table.stage());
 	});
 });
 
