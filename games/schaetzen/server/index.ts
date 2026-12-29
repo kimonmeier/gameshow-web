@@ -27,16 +27,21 @@ interface Settings {
 	seconds: number;
 	toWin: number;
 }
+export type Step = 'waiting' | 'open' | 'closed' | 'solution';
 export interface View {
 	question: string | null;
 	unit: string;
 	decimals: number;
 	number: number;
-	step: 'waiting' | 'open' | 'guesses' | 'solution';
+	/** `closed`: Alle sind fertig, der Gamemaster zeigt die Schätzungen einzeln. */
+	step: Step;
 	/** Wer abgegeben hat, nie was. */
 	locked: PlayerId[];
 	mine: number | null;
-	guesses: { player: PlayerId; value: number }[] | null;
+	/** Was der Gamemaster schon gezeigt hat. Er selbst sieht alle. */
+	guesses: { player: PlayerId; value: number }[];
+	/** Wessen Schätzung schon zu sehen ist. */
+	shown: PlayerId[];
 	/** Vor der Auflösung nur beim Gamemaster. */
 	answer: number | null;
 	nearest: PlayerId[];
@@ -44,9 +49,6 @@ export interface View {
 	toWin: number;
 	left: number;
 }
-
-/** Zuerst alle Schätzungen, dann erst die Lösung. */
-const SUSPENSE_MS = 3_500;
 
 export default {
 	apiVersion: 1,
@@ -78,7 +80,9 @@ export default {
 	],
 	messages: {
 		NEXT: { from: 'gamemaster', schema: z.undefined() },
-		REVEAL: { from: 'gamemaster', schema: z.undefined() },
+		CLOSE: { from: 'gamemaster', schema: z.undefined() },
+		SHOW: { from: 'gamemaster', schema: z.string() },
+		ANSWER: { from: 'gamemaster', schema: z.undefined() },
 		/** Entwurf. Läuft die Zeit ab, zählt der letzte. */
 		GUESS: { from: 'player', schema: z.number().min(-1e15).max(1e15).nullable() },
 		LOCK: { from: 'player', schema: z.undefined() },
@@ -87,9 +91,10 @@ export default {
 	create(ctx, settings, saved?: { number: number }) {
 		const guesses = new Map<PlayerId, number>();
 		const locked = new Set<PlayerId>();
+		const shown = new Set<PlayerId>();
 		let question: Question | undefined;
 		let number = saved?.number ?? 0;
-		let step: View['step'] = 'waiting';
+		let step: Step = 'waiting';
 		let nearest: PlayerId[] = [];
 		let winners: TeamId[] = [];
 		let stopClock = () => {};
@@ -101,20 +106,27 @@ export default {
 			number += 1;
 			guesses.clear();
 			locked.clear();
+			shown.clear();
 			nearest = [];
 			winners = [];
 			step = 'open';
+			ctx.sound('question');
 			ctx.round.open({ mute: 'everyone' });
-			stopClock = ctx.clock.countdown(settings.seconds * 1000, showGuesses);
+			stopClock = ctx.clock.countdown(settings.seconds * 1000, close);
 		}
 
-		function showGuesses() {
+		/** Alle sind fertig oder die Zeit ist um. Zu sehen ist noch nichts. */
+		function close() {
 			if (step !== 'open') return;
 			stopClock();
-			step = 'guesses';
+			step = 'closed';
 			ctx.round.close(findNearest());
+		}
+
+		function show(player: PlayerId) {
+			if (step !== 'closed' || shown.has(player) || !guesses.has(player)) return;
+			shown.add(player);
 			ctx.sound('reveal');
-			ctx.clock.after(SUSPENSE_MS, solve);
 		}
 
 		function findNearest(): PlayerId[] {
@@ -125,11 +137,12 @@ export default {
 		}
 
 		function solve() {
+			if (step !== 'closed' || [...guesses.keys()].some((id) => !shown.has(id))) return;
 			step = 'solution';
 			nearest = findNearest();
 			winners = [...new Set(nearest.map((id) => ctx.teams.of(id).id))];
 			for (const team of winners) ctx.teams.addPoints(team, 1);
-			if (winners.length) ctx.sound('right');
+			ctx.sound(winners.length ? 'right' : 'reveal');
 
 			const [a, b] = ctx.teams.all().map(({ id }) => ctx.teams.points(id));
 			// Kommen beide gleichzeitig ans Ziel, geht es weiter.
@@ -144,7 +157,9 @@ export default {
 		return {
 			onMessage(type, payload, player) {
 				if (type === 'NEXT' && (step === 'waiting' || step === 'solution')) next();
-				if (type === 'REVEAL') showGuesses();
+				if (type === 'CLOSE') close();
+				if (type === 'SHOW') show(payload as PlayerId);
+				if (type === 'ANSWER') solve();
 				if (!player || step !== 'open' || locked.has(player)) return;
 				if (type === 'GUESS') {
 					if (payload === null) guesses.delete(player);
@@ -152,11 +167,12 @@ export default {
 				}
 				if (type === 'LOCK' && guesses.has(player)) {
 					locked.add(player);
-					if (everyoneLocked()) showGuesses();
+					ctx.sound('lock');
+					if (everyoneLocked()) close();
 				}
 			},
 			onPresence() {
-				if (step === 'open' && everyoneLocked()) showGuesses();
+				if (step === 'open' && everyoneLocked()) close();
 			},
 			repeat: next,
 			view: (viewer): View => ({
@@ -166,11 +182,13 @@ export default {
 				number,
 				step,
 				locked: [...locked],
-				mine: viewer.role === 'player' ? (guesses.get(viewer.id) ?? null) : null,
-				guesses:
-					step === 'open' || step === 'waiting'
-						? null
-						: [...guesses].map(([player, value]) => ({ player, value })),
+				mine: viewer.role === 'player' && step === 'open' ? (guesses.get(viewer.id) ?? null) : null,
+				guesses: [...guesses]
+					.filter(
+						([player]) => shown.has(player) || (viewer.role === 'gamemaster' && step === 'closed'),
+					)
+					.map(([player, value]) => ({ player, value })),
+				shown: [...shown],
 				answer:
 					question && (step === 'solution' || viewer.role === 'gamemaster')
 						? question.answer
@@ -206,14 +224,15 @@ export default {
 					choice({
 						waiting: 'noch keine Frage',
 						open: 'Schätzen',
-						guesses: 'Schätzungen zeigen',
-						solution: 'Lösung zeigen',
+						closed: 'Schätzungen zeigen',
+						solution: 'Lösung sichtbar',
 					}),
 					() => step,
 					(next) => (step = next),
 				),
 				guesses: playerValue('Schätzungen', num(-1e15, 1e15), guesses),
 				locked: setValue('Festgelegt', player, locked),
+				shown: setValue('Schätzung schon gezeigt', player, shown),
 				nearest: value(
 					'Am nächsten',
 					list(player),
