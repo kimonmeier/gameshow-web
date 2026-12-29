@@ -1,0 +1,13 @@
+{
+	"id": "gesichter",
+	"name": "Gesichter",
+	"version": "1.0.0",
+	"description": "Wer steckt hinter den Feldern?",
+	"apiVersion": 1,
+	"highlights": [
+		"Feld um Feld verschwindet",
+		"Leertaste drücken und Namen sagen",
+		"[wrongGivesPoint=true: Falsch: Punkt für die anderen][wrongGivesPoint=false: Nur ein Versuch pro Gesicht]",
+		"[toWin|Punkt gewinnt|Punkte gewinnen]"
+	]
+}

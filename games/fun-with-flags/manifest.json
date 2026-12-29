@@ -1,0 +1,13 @@
+{
+	"id": "fun-with-flags",
+	"name": "Fun with Flags",
+	"version": "1.0.0",
+	"description": "Sechs ähnliche Flaggen, eine stimmt.",
+	"apiVersion": 1,
+	"highlights": [
+		"Ein Land, sechs Flaggen",
+		"[seconds|Sekunde|Sekunden], ein Klick ist endgültig",
+		"Jede richtige Wahl gibt 1 Punkt",
+		"Nach [questions|Frage|Fragen] gewinnt, wer mehr hat"
+	]
+}

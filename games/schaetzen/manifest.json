@@ -1,0 +1,12 @@
+{
+	"id": "schaetzen",
+	"name": "Schätzen",
+	"version": "1.0.0",
+	"description": "Wer näher dran ist, gewinnt.",
+	"apiVersion": 1,
+	"highlights": [
+		"Zahl eintippen, [seconds|Sekunde|Sekunden]",
+		"Die beste Schätzung punktet",
+		"[toWin|Punkt gewinnt|Punkte gewinnen]"
+	]
+}

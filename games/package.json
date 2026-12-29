@@ -1,0 +1,28 @@
+{
+	"name": "gameshow-games",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"description": "Die Spiele. Jeder Ordner wird ein eigenes .gsgame-Paket",
+	"scripts": {
+		"build": "gsgame pack --all",
+		"dev": "gsgame dev",
+		"check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"gameshow-cli": "1.0.0",
+		"gameshow-sdk": "1.0.0",
+		"leaflet": "^1.9.4",
+		"svelte": "^5.0.0",
+		"zod": "^4.0.0"
+	},
+	"devDependencies": {
+		"@types/leaflet": "^1.9.12",
+		"flag-icons": "^7.2.0",
+		"gameshow-server": "1.0.0",
+		"svelte-check": "^4.0.0",
+		"typescript": "^5.6.0",
+		"vitest": "^3.0.0"
+	}
+}

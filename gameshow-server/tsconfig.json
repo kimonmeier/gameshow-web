@@ -1,25 +1,15 @@
 {
 	"compilerOptions": {
-		"target": "ES2020",
-		"module": "CommonJS",
-		"sourceMap": true,
-		"outDir": "./dist/",
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"target": "ES2022",
+		"lib": ["ES2022", "DOM"],
 		"strict": true,
-		"noImplicitAny": true,
-		"strictFunctionTypes": true,
-		"strictPropertyInitialization": true,
-		"alwaysStrict": true,
-		"moduleResolution": "node",
-		"baseUrl": "./src",
-		"paths": {
-			"gameshow-lib/*": ["../../gameshow-lib/src/*"]
-		},
-		"esModuleInterop": true,
 		"skipLibCheck": true,
-		"forceConsistentCasingInFileNames": true,
-		"resolveJsonModule": true,
+		"noEmit": true,
+		"isolatedModules": true,
+		"verbatimModuleSyntax": true,
 		"types": ["node"]
 	},
-	"include": ["./src/**/*", "../gameshow-lib/src/**/*"],
-	"exclude": ["./node_modules", "./dist"]
+	"include": ["./src/**/*"]
 }

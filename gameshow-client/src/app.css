@@ -1,168 +1,186 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
-@layer base {
-	@font-face {
-		font-family: 'Gameshow';
-		src: url('/fonts/MouldyCheeseRegular.ttf') format('truetype');
-		font-weight: normal;
-		font-style: normal;
-		font-display: swap;
-	}
-
-	html,
-	body {
-		height: 100%;
-		/* Control-panel surfaces read best in a clean UI face; the display font
-		   is opt-in via .font-display on the broadcast screens. */
-		@apply bg-base-100 text-base-content font-sans antialiased;
-	}
-
-	/* Headings inherit the show font only where a surface asks for it. */
-	.font-display h1,
-	.font-display h2,
-	.font-display h3,
-	h1.font-display,
-	h2.font-display,
-	h3.font-display {
-		font-family: theme('fontFamily.display');
-		letter-spacing: 0.01em;
-	}
-
-	::selection {
-		@apply bg-primary/40;
-	}
-
-	/* Slim scrollbars so dense gamemaster panels stay tidy. */
-	* {
-		scrollbar-width: thin;
-		scrollbar-color: oklch(var(--p) / 0.45) transparent;
-	}
-
-	*::-webkit-scrollbar {
-		width: 0.5rem;
-		height: 0.5rem;
-	}
-
-	*::-webkit-scrollbar-thumb {
-		@apply rounded-full bg-primary/40;
-	}
-
-	*::-webkit-scrollbar-thumb:hover {
-		@apply bg-primary/60;
-	}
+@font-face {
+	font-family: 'Gameshow';
+	src: url('/fonts/MouldyCheeseRegular.ttf') format('truetype');
+	font-display: block;
 }
 
-@layer components {
-	/* The dark stage the broadcast surfaces sit on. */
-	.stage {
-		@apply relative isolate overflow-hidden bg-base-100;
-	}
-
-	.stage::before {
-		content: '';
-		@apply pointer-events-none absolute inset-0 -z-10 bg-stage-mesh;
-	}
-
-	/* Frosted panel used for anything floating over the stage. */
-	.glass-panel {
-		@apply rounded-box border border-base-content/10 bg-base-200/70 shadow-xl backdrop-blur-md;
-	}
-
-	/* Section heading used across the gamemaster panels. */
-	.panel-title {
-		@apply text-xs font-semibold uppercase tracking-[0.18em] text-base-content/55;
-	}
-
-	/* Big numeric readout (scores, countdowns). */
-	.readout {
-		@apply font-mono font-bold tabular-nums;
-	}
+:root {
+	--bg: #0f0d17;
+	--panel: #171426;
+	--panel-2: #221d38;
+	--line: #3a3260;
+	--text: #ece9f7;
+	--muted: #a9a1c8;
+	--violet: #a855f7;
+	--cyan: #22d3ee;
+	--gold: #fcd34d;
+	--good: #34d399;
+	--bad: #fb7185;
+	--font-ui: 'Inter Variable', 'Segoe UI', system-ui, sans-serif;
+	--font-show: 'Gameshow', Impact, sans-serif;
+	--radius: 1rem;
+	color-scheme: dark;
 }
 
-/* ---------------------------------------------------------------------------
-   Leaflet ships its own light chrome; pull it onto the dark stage so the map
-   does not glow white in the middle of a broadcast.
-   --------------------------------------------------------------------------- */
-.leaflet-container {
-	@apply bg-base-300 font-sans;
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
 }
 
-.leaflet-tile-pane {
-	/* Tames the bright Stamen watercolour tiles for a dark theme. */
-	filter: saturate(0.85) brightness(0.78) contrast(1.05);
+html,
+body {
+	height: 100%;
+	margin: 0;
+	background: var(--bg);
+	color: var(--text);
+	font: 16px/1.5 var(--font-ui);
+	-webkit-font-smoothing: antialiased;
+	scrollbar-color: #4b3f78 transparent;
+	scrollbar-width: thin;
 }
 
-.leaflet-control-attribution,
-.leaflet-control-zoom a {
-	@apply border-base-content/10 bg-base-200/85 text-base-content/70;
+h1,
+h2,
+h3,
+p {
+	margin: 0;
 }
 
-.leaflet-control-zoom a:hover {
-	@apply bg-base-300 text-base-content;
+h2 {
+	font-size: 1.25rem;
+	line-height: 1.3;
 }
 
-.leaflet-popup-content-wrapper,
-.leaflet-popup-tip {
-	@apply bg-base-200 text-base-content;
+h3 {
+	font-size: 1rem;
 }
 
-/* ---------------------------------------------------------------------------
-   Map markers. Leaflet builds these outside Svelte, so their styling cannot be
-   component-scoped and lives here instead.
-   --------------------------------------------------------------------------- */
-.gs-marker {
-	background: transparent;
-	border: 0;
-}
-
-.gs-marker .gs-marker-wrap {
-	position: relative;
-	display: flex;
+button,
+.button {
+	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	filter: drop-shadow(0 4px 6px rgb(0 0 0 / 0.45));
+	gap: 0.5rem;
+	min-height: 2.5rem;
+	padding: 0.45rem 1rem;
+	border: 0;
+	border-radius: 0.7rem;
+	background: #2d2745;
+	color: var(--text);
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
 }
 
-.gs-marker .gs-marker-label {
-	position: absolute;
-	top: -0.55rem;
-	left: 50%;
-	transform: translateX(-50%);
-	padding: 0.05rem 0.4rem;
-	border-radius: 999px;
-	font-family: theme('fontFamily.sans');
-	font-size: 0.6rem;
-	font-weight: 700;
-	letter-spacing: 0.04em;
-	color: rgb(255 255 255 / 0.95);
-	white-space: nowrap;
-	box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+button:hover:not(:disabled) {
+	filter: brightness(1.15);
 }
 
-/* The player's own pin sits proud of the others. */
-.gs-marker-own .gs-marker-wrap {
-	transform: scale(1.08);
+button:disabled {
+	opacity: 0.45;
+	cursor: default;
 }
 
-/* Opponent pins are present but visually secondary. */
-.gs-marker-other .gs-marker-wrap {
-	opacity: 0.88;
+button.main {
+	background: var(--violet);
+	color: #fff;
 }
 
-/* The answer pulses once it appears, so the eye goes to it first. */
-.gs-marker-correct .gs-marker-wrap {
-	animation: gs-answer-pop 0.55s cubic-bezier(0.18, 1.4, 0.4, 1) both;
+button.good {
+	background: var(--good);
+	color: #022c22;
 }
 
-@keyframes gs-answer-pop {
-	0% {
-		transform: scale(0.4);
-		opacity: 0;
-	}
-	100% {
-		transform: scale(1);
-		opacity: 1;
+button.bad {
+	background: var(--bad);
+	color: #3f0713;
+}
+
+button.small {
+	min-height: 2rem;
+	padding: 0.2rem 0.7rem;
+	font-size: 0.9rem;
+}
+
+:is(button, input, select, textarea, a, summary):focus-visible {
+	outline: 3px solid var(--gold);
+	outline-offset: 2px;
+}
+
+input,
+select,
+textarea {
+	width: 100%;
+	min-height: 2.5rem;
+	padding: 0.45rem 0.8rem;
+	border: 1px solid var(--line);
+	border-radius: 0.7rem;
+	background: #0f0d17;
+	color: var(--text);
+	font: inherit;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+	width: 1.15rem;
+	min-height: 0;
+	height: 1.15rem;
+	flex: none;
+	margin: 0;
+	accent-color: var(--violet);
+}
+
+input[type='range'] {
+	padding: 0;
+	border: 0;
+	background: none;
+	accent-color: var(--violet);
+}
+
+label {
+	font-weight: 550;
+}
+
+.panel {
+	display: grid;
+	gap: 1rem;
+	align-content: start;
+	padding: 1.2rem;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: var(--panel);
+}
+
+.row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.6rem;
+}
+
+.push {
+	margin-left: auto;
+}
+
+.muted {
+	color: var(--muted);
+}
+
+.error {
+	color: var(--bad);
+}
+
+.show-font {
+	font-family: var(--font-show);
+	font-weight: 400;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		transition-duration: 0.01ms !important;
 	}
 }

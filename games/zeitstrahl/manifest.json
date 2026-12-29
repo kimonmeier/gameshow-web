@@ -1,0 +1,13 @@
+{
+	"id": "zeitstrahl",
+	"name": "Zeitstrahl",
+	"version": "1.0.0",
+	"description": "Ordne Ereignisse richtig ein.",
+	"apiVersion": 1,
+	"highlights": [
+		"Karte an die richtige Stelle legen",
+		"[seconds|Sekunde|Sekunden] pro Karte",
+		"Fehler: Punkt für die anderen",
+		"[toWin|Punkt gewinnt|Punkte gewinnen]"
+	]
+}

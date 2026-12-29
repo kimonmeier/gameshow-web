@@ -1,0 +1,271 @@
+<script lang="ts">
+	import type { ClientContext } from 'gameshow-sdk/client';
+	import { number, useGame } from '../../shared/game.svelte';
+	import type { View } from '../server';
+
+	let { ctx }: { ctx: ClientContext<View> } = $props();
+	const game = useGame(() => ctx);
+	const view = $derived(game.view);
+	const locked = $derived(!!ctx.me && view.locked.includes(ctx.me));
+
+	let text = $state('');
+	let asked = 0;
+	$effect(() => {
+		// Neue Frage, leeres Feld.
+		if (view.number !== asked) {
+			asked = view.number;
+			text = view.mine === null ? '' : String(view.mine).replace('.', ',');
+		}
+	});
+
+	/** Versteht 1200, 1'200 und 57,1. */
+	const parsed = $derived.by(() => {
+		const clean = text.replace(/['’\s]/g, '').replace(',', '.');
+		return /^-?\d+(\.\d+)?$/.test(clean) ? Number(clean) : null;
+	});
+
+	function lock(event: Event) {
+		event.preventDefault();
+		if (parsed === null) return;
+		ctx.send('GUESS', parsed);
+		ctx.send('LOCK');
+	}
+	function paste(event: Event) {
+		event.preventDefault();
+		ctx.reportPaste();
+	}
+
+	const values = $derived([
+		...(view.guesses ?? []).map(({ value }) => value),
+		...(view.step === 'solution' && view.answer !== null ? [view.answer] : []),
+	]);
+	const low = $derived(Math.min(...values));
+	const span = $derived(Math.max(...values) - low || 1);
+	/** Platz auf der Linie in Prozent, mit Rand. */
+	const at = (value: number) => (values.length < 2 ? 50 : 8 + ((value - low) / span) * 84);
+	/** Reihen, damit nahe Schätzungen sich nicht verdecken. */
+	const rows = $derived.by(() => {
+		const ends: number[] = [];
+		return new Map(
+			[...(view.guesses ?? [])]
+				.sort((a, b) => a.value - b.value)
+				.map(({ player, value }) => {
+					const place = at(value);
+					let row = ends.findIndex((end) => place - end > 15);
+					if (row < 0) row = ends.length;
+					ends[row] = place;
+					return [player, row];
+				}),
+		);
+	});
+</script>
+
+<div class="wrap">
+	<h1>{view.question ?? 'Gleich kommt die erste Frage'}</h1>
+
+	{#if view.guesses}
+		<div class="line">
+			{#each view.guesses as { player, value } (player)}
+				<div
+					class={['guess', view.step === 'solution' && view.nearest.includes(player) && 'best']}
+					style="--c: {game.color(player)}; left: {at(value)}%; --row: {rows.get(player)}"
+				>
+					<span>{game.name(player)}</span>
+					<b>{number(value, view.decimals)}</b>
+				</div>
+			{/each}
+			{#if view.step === 'solution' && view.answer !== null}
+				<div class="answer" style="left: {at(view.answer)}%">
+					{number(view.answer, view.decimals)}
+					{view.unit}
+				</div>
+			{/if}
+			{#if !view.guesses.length}<p class="none">Niemand hat geschätzt</p>{/if}
+		</div>
+		<p class="info">
+			{#if view.step === 'guesses'}
+				Und richtig ist …
+			{:else if view.winners.length === 2}
+				Gleich nah: Punkt für beide
+			{:else if view.winners.length}
+				Punkt für {game.label(view.winners[0])}
+			{/if}
+		</p>
+	{:else if view.step === 'open' && ctx.role === 'player' && ctx.me}
+		<form onsubmit={lock}>
+			<div class="field">
+				<!-- svelte-ignore a11y_autofocus -->
+				<input
+					bind:value={text}
+					oninput={() => ctx.send('GUESS', parsed)}
+					onpaste={paste}
+					ondrop={paste}
+					disabled={locked || game.paused}
+					inputmode="decimal"
+					autocomplete="off"
+					autofocus
+					aria-label="Deine Schätzung"
+					placeholder="Zahl"
+				/>
+				<span>{view.unit}</span>
+			</div>
+			{#if locked}
+				<p>Abgegeben. Warte auf die anderen …</p>
+			{:else}
+				<button type="submit" disabled={parsed === null || game.paused}>Abgeben</button>
+				{#if text && parsed === null}<p class="bad">Das ist keine Zahl.</p>{/if}
+			{/if}
+		</form>
+	{:else if view.step === 'open'}
+		<div class="people">
+			{#each game.people as person (person.id)}
+				<span
+					class={[view.locked.includes(person.id) && 'done']}
+					style="--c: {game.color(person.id)}"
+				>
+					{person.name}
+					{view.locked.includes(person.id) ? 'hat abgegeben' : 'überlegt …'}
+				</span>
+			{/each}
+		</div>
+	{/if}
+</div>
+
+<style>
+	.wrap {
+		display: grid;
+		grid-template-rows: auto minmax(0, 1fr) auto;
+		gap: 1rem;
+		width: 100%;
+		height: 100%;
+		text-align: center;
+	}
+	h1 {
+		margin: 0;
+		font: 400 clamp(1.6rem, 7cqh, 3.8rem) / 1.15 var(--font-show);
+		text-wrap: balance;
+	}
+	form {
+		display: grid;
+		place-content: center;
+		justify-items: center;
+		gap: 1.2rem;
+	}
+	.field {
+		display: flex;
+		align-items: baseline;
+		gap: 1rem;
+		font: 400 3rem var(--font-show);
+	}
+	input {
+		width: 6em;
+		padding: 0.15em 0.4em;
+		border: 3px solid #6b4fa8;
+		border-radius: 0.3em;
+		background: #171426;
+		color: #fff;
+		font: inherit;
+		text-align: right;
+	}
+	input:focus {
+		border-color: #fcd34d;
+		outline: 0;
+	}
+	button {
+		padding: 0.7rem 2rem;
+		border: 0;
+		border-radius: 0.8rem;
+		background: #34d399;
+		color: #022c22;
+		font: 700 1.2rem var(--font-ui);
+		cursor: pointer;
+	}
+	button:disabled {
+		opacity: 0.4;
+		cursor: default;
+	}
+	p {
+		margin: 0;
+		font-size: 1.2rem;
+	}
+	.bad {
+		color: #fb7185;
+	}
+	.people {
+		display: flex;
+		flex-wrap: wrap;
+		place-content: center;
+		gap: 1rem;
+		font-size: 1.4rem;
+	}
+	.people span {
+		padding: 0.5rem 1.3rem;
+		border: 2px solid var(--c);
+		border-radius: 2rem;
+	}
+	.people .done {
+		background: var(--c);
+		color: #0f0d17;
+		font-weight: 700;
+	}
+	.line {
+		position: relative;
+		align-self: center;
+		height: 60%;
+		border-bottom: 4px solid #6b5f96;
+	}
+	.guess {
+		position: absolute;
+		bottom: calc(1.6rem + var(--row) * 4.6rem);
+		display: grid;
+		padding: 0.3rem 1rem;
+		transform: translateX(-50%);
+		border: 3px solid var(--c);
+		border-radius: 0.8rem;
+		background: #171426;
+		white-space: nowrap;
+		animation: rise 0.4s ease-out;
+	}
+	.guess::after {
+		content: '';
+		position: absolute;
+		top: 100%;
+		left: 50%;
+		width: 3px;
+		height: calc(1.6rem + var(--row) * 4.6rem);
+		background: var(--c);
+	}
+	.guess b {
+		font: 400 1.7rem/1.1 var(--font-show);
+	}
+	.best {
+		background: var(--c);
+		color: #0f0d17;
+	}
+	.answer {
+		position: absolute;
+		top: calc(100% + 0.7rem);
+		padding: 0.25rem 1.1rem;
+		transform: translateX(-50%);
+		border-radius: 0.8rem;
+		background: #fcd34d;
+		color: #0f0d17;
+		font: 400 2rem var(--font-show);
+		white-space: nowrap;
+		animation: rise 0.4s ease-out;
+	}
+	.info {
+		min-height: 3.5rem;
+		font-size: 1.5rem;
+	}
+	.none {
+		position: absolute;
+		inset: 40% 0 auto;
+	}
+	@keyframes rise {
+		from {
+			opacity: 0;
+			translate: 0 1.5rem;
+		}
+	}
+</style>
