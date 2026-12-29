@@ -67,6 +67,8 @@ export interface PersonView {
 	cameraStatus: CameraStatus;
 	/** Erst wenn der Gamemaster die Person einblendet, ist ihr Bild zu sehen. */
 	cameraShown: boolean;
+	/** Darf das Spielfenster auch in verdeckten Runden teilen, etwa im Discord-Stream. */
+	mayStream: boolean;
 }
 
 export interface TeamView extends Team {
@@ -195,6 +197,7 @@ export const DeskAction = z.discriminatedUnion('do', [
 	}),
 	/** Ohne Person gilt es für alle. */
 	z.object({ do: z.literal('showCamera'), player: player.optional(), on: z.boolean() }),
+	z.object({ do: z.literal('allowStream'), player, on: z.boolean() }),
 	z.object({ do: z.literal('undo') }),
 	z.object({ do: z.literal('startShow') }),
 	z.object({ do: z.literal('resetShow') }),

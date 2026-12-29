@@ -49,8 +49,8 @@
 	});
 	const hidden = $derived(!!view?.roundOpen && view.fairplay !== 'relaxed');
 	const strict = $derived(view?.fairplay === 'strict' && !!view.started);
-	$effect(() => desktop?.guard(hidden, strict));
-	$effect(() => () => desktop?.guard(false, false));
+	$effect(() => desktop?.guard(hidden, strict, !!me?.mayStream));
+	$effect(() => () => desktop?.guard(false, false, false));
 
 	function leave() {
 		if (confirm('Die Show wirklich verlassen? Dein Platz wird frei.')) session.leave();
@@ -87,6 +87,7 @@
 	{/if}
 	{#if ['lobby', 'pause', 'scores'].includes(view.phase)}
 		<div class="corner">
+			{#if me?.mayStream}<span class="hint">Du darfst dieses Fenster in Discord streamen</span>{/if}
 			{#if !view.started}
 				<button type="button" class="small" onclick={leave}>Show verlassen</button>
 			{/if}

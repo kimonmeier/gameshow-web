@@ -16,7 +16,8 @@ contextBridge.exposeInMainWorld('gameshow', {
 	startCamera: (url: string) => ipcRenderer.send('camera-start', url),
 	stopCamera: () => ipcRenderer.send('camera-stop'),
 	onCamera: listen('camera'),
-	guard: (open: boolean, fullscreen: boolean) => ipcRenderer.send('guard', open, fullscreen),
+	guard: (open: boolean, fullscreen: boolean, mayStream: boolean) =>
+		ipcRenderer.send('guard', open, fullscreen, mayStream),
 	onAway: listen('away'),
 	setLive: (live: boolean) => ipcRenderer.send('live', live),
 	onUpdate: listen('update'),
