@@ -78,6 +78,7 @@ export default {
 				return `Rechnung ${at + 1}, «${task}»: ${(error as Error).message}`;
 			}
 		}),
+	practice: { tasks: [{ task: '2 + 3 − 1' }] },
 	messages: {
 		NEXT: { from: 'gamemaster', schema: z.undefined() },
 		CHECK: { from: 'gamemaster', schema: z.undefined() },

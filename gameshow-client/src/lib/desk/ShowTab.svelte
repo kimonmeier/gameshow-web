@@ -36,7 +36,27 @@
 
 	{#if view.phase === 'game' && view.game}
 		<section class="panel">
-			{#if view.game.over}
+			{#if view.game.practice}
+				<div class="row practice">
+					<b>Testrunde</b>
+					<span class="muted">Zeig den Ablauf in Ruhe. Punkte zählen nicht.</span>
+				</div>
+			{/if}
+			{#if view.game.over && view.game.practice}
+				<h2>Die Testrunde ist vorbei</h2>
+				<p class="muted">Sind alle Fragen geklärt? Dann geht es jetzt richtig los.</p>
+				<div class="row">
+					<button type="button" class="main" onclick={() => act({ do: 'startGame', force: true })}>
+						Spiel starten
+					</button>
+					<button
+						type="button"
+						onclick={() => act({ do: 'startGame', force: true, practice: true })}
+					>
+						Testrunde nochmals
+					</button>
+				</div>
+			{:else if view.game.over}
 				<h2>
 					{winner
 						? `${winner} hat ${view.game.name} gewonnen`
@@ -61,20 +81,26 @@
 			{#if desk.canRepeat}
 				<button type="button" onclick={() => act({ do: 'repeatRound' })}>Runde wiederholen</button>
 			{/if}
-			<button
-				type="button"
-				class="push"
-				disabled={!!view.game.over}
-				onclick={() => confirm('Mit dem jetzigen Stand beenden?') && act({ do: 'endGame' })}
-			>
-				Spiel beenden
-			</button>
-			<button
-				type="button"
-				onclick={() => confirm('Ohne Wertung abbrechen?') && act({ do: 'abortGame' })}
-			>
-				Abbrechen
-			</button>
+			{#if view.game.practice}
+				<button type="button" class="push" onclick={() => act({ do: 'endPractice' })}>
+					Zurück zu den Regeln
+				</button>
+			{:else}
+				<button
+					type="button"
+					class="push"
+					disabled={!!view.game.over}
+					onclick={() => confirm('Mit dem jetzigen Stand beenden?') && act({ do: 'endGame' })}
+				>
+					Spiel beenden
+				</button>
+				<button
+					type="button"
+					onclick={() => confirm('Ohne Wertung abbrechen?') && act({ do: 'abortGame' })}
+				>
+					Abbrechen
+				</button>
+			{/if}
 		</div>
 		<section class="preview" aria-label="Vorschau">
 			<p class="muted">Das sehen gerade alle, ohne Lösungen.</p>
@@ -86,6 +112,14 @@
 			<p class="read">{desk.rulesText}</p>
 			{#each desk.blockers as blocker (blocker)}<p class="warn">{blocker}</p>{/each}
 			<div class="row">
+				{#if desk.canPractice}
+					<button
+						type="button"
+						onclick={() => act({ do: 'startGame', force: true, practice: true })}
+					>
+						Testrunde spielen
+					</button>
+				{/if}
 				{#if desk.blockers.length}
 					<button type="button" onclick={() => act({ do: 'startGame', force: true })}>
 						Trotzdem starten
@@ -235,6 +269,12 @@
 		max-width: 46rem;
 		font-size: 1.35rem;
 		line-height: 1.65;
+	}
+	.practice b {
+		padding: 0.2rem 0.8rem;
+		border-radius: 2rem;
+		background: var(--gold);
+		color: #1a1405;
 	}
 	.warn {
 		color: var(--gold);
