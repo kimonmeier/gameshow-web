@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import type { PlayerId, ServerGame, TeamId } from 'gameshow-sdk';
+import type { ServerGame, TeamId } from 'gameshow-sdk';
 import { bool, choice, int, list, object, orNone, team, text, value } from 'gameshow-sdk/values';
 import { z } from 'zod';
 import { MOTIFS } from '../motifs';
@@ -31,8 +31,8 @@ export interface View {
 	last: 'pair' | 'miss' | null;
 }
 
-/** So lange bleiben zwei verschiedene Karten sichtbar. */
-const LOOK_MS = 2_000;
+/** So lange stehen zwei verschiedene Karten nach dem Auswerten noch da. */
+const BACK_MS = 1_000;
 
 export function shuffle<T>(items: T[]): T[] {
 	const result = [...items];
@@ -71,12 +71,14 @@ export default {
 	],
 	messages: {
 		FLIP: { from: 'control', schema: z.number().int().min(0).max(100) },
+		/** Wertet die zwei offenen Karten aus. */
+		CHECK: { from: 'gamemaster', schema: z.undefined() },
 		NEXT_ROUND: { from: 'gamemaster', schema: z.undefined() },
 	},
 
 	create(ctx, settings, saved?: Saved) {
 		let columns = Number(settings.grid.split('x')[0]);
-		let stopLook = () => {};
+		let stopBack = () => {};
 		let motifs: Motif[] = [];
 		let faces: Face[] = [];
 		let cards: Card[] = [];
@@ -116,26 +118,28 @@ export default {
 		// Reden verrät, wo eine Karte liegt.
 		ctx.round.open({ mute: 'everyone' });
 
-		/** Zwei verschiedene Karten bleiben kurz liegen, dann ist das andere Team dran. */
-		function lookThenTurn() {
-			stopLook = ctx.clock.after(LOOK_MS, () => {
-				open = [];
-				ctx.turn.next();
-			});
-		}
-
-		function flip(at: number, player: PlayerId) {
+		function flip(at: number) {
 			const card = cards[at];
 			if (!card || card.owner || open.includes(at) || open.length === 2) return;
-
 			open.push(at);
 			last = null;
-			if (open.length === 1) return;
+			ctx.sound('flip');
+		}
+
+		/** Liegen zwei Karten offen, löst der Gamemaster auf. */
+		function check() {
+			const player = ctx.turn.current();
+			if (open.length !== 2 || last || !player) return;
 
 			const [first, second] = open.map((index) => cards[index]);
 			if (first.motif !== second.motif) {
 				last = 'miss';
-				lookThenTurn();
+				ctx.sound('wrong');
+				stopBack = ctx.clock.after(BACK_MS, () => {
+					open = [];
+					ctx.sound('flip');
+					ctx.turn.next();
+				});
 				return;
 			}
 
@@ -153,8 +157,9 @@ export default {
 		}
 
 		return {
-			onMessage(type, payload, player) {
-				if (type === 'FLIP' && player) flip(payload as number, player);
+			onMessage(type, payload) {
+				if (type === 'FLIP') flip(payload as number);
+				if (type === 'CHECK') check();
 				if (type === 'NEXT_ROUND' && cleared() && roundsLeft > 0) {
 					deal();
 					ctx.turn.give(ctx.teams.all()[(settings.rounds - roundsLeft) % 2].id);
@@ -197,9 +202,9 @@ export default {
 					(next) => {
 						const shown = next.flatMap((on, at) => (on ? [at] : []));
 						if (shown.length > 2) throw new Error('Es sind höchstens zwei Karten offen.');
-						stopLook();
+						stopBack();
 						open = shown;
-						if (open.length === 2) lookThenTurn();
+						last = null;
 					},
 				),
 				motifs: value(

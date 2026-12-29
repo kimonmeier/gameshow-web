@@ -17,7 +17,12 @@
 	>
 		{#each game.view.cards as card, at (at)}
 			<button
-				class={[card.face && 'up', card.open && 'open']}
+				class={[
+					card.face && 'up',
+					card.open && 'open',
+					card.open && game.view.last === 'miss' && 'miss',
+					card.owner && 'owned',
+				]}
 				type="button"
 				style="--c: {game.team(card.owner)?.color ?? 'transparent'}"
 				disabled={!mine || busy || !!card.face}
@@ -84,11 +89,22 @@
 	.up {
 		border-color: var(--c);
 		background: color-mix(in srgb, var(--c) 24%, #171426);
-		animation: turn 0.3s ease-out;
+		animation: turn 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
 	}
 	.open {
 		border-color: #fcd34d;
 		background: #ece9f7;
+	}
+	/* Zurückgedreht: dieselbe Bewegung, einfach verdeckt. */
+	button:not(.up) {
+		animation: back 0.45s cubic-bezier(0.2, 1.4, 0.4, 1);
+	}
+	.miss {
+		border-color: #fb7185;
+		animation: shake 0.5s ease-in-out;
+	}
+	.owned {
+		animation: pair 0.6s cubic-bezier(0.3, 1.5, 0.5, 1);
 	}
 	.up :global(svg),
 	img {
@@ -102,7 +118,27 @@
 	}
 	@keyframes turn {
 		from {
-			transform: rotateY(90deg);
+			transform: perspective(40rem) rotateY(-180deg);
+		}
+	}
+	@keyframes back {
+		from {
+			transform: perspective(40rem) rotateY(180deg);
+		}
+	}
+	@keyframes shake {
+		20%,
+		60% {
+			transform: translateX(-6%) rotate(-3deg);
+		}
+		40%,
+		80% {
+			transform: translateX(6%) rotate(3deg);
+		}
+	}
+	@keyframes pair {
+		40% {
+			transform: scale(1.18) rotate(4deg);
 		}
 	}
 </style>

@@ -12,6 +12,12 @@ function pairs(table: Table): [number, number][] {
 	const all = motifs(table);
 	return [...new Set(all)].map((motif) => [all.indexOf(motif), all.lastIndexOf(motif)]);
 }
+/** Anna findet alle Paare. */
+const clear = (table: Table) =>
+	pairs(table).forEach((pair) => {
+		pair.forEach((at) => table.send(table.a, 'FLIP', at));
+		table.gm('CHECK');
+	});
 const start = (options = {}) => playtest(game, { settings: { grid: '4x3' }, ...options });
 
 describe('Memory', () => {
@@ -26,6 +32,9 @@ describe('Memory', () => {
 		const [[x, y]] = pairs(table);
 		table.send(table.a, 'FLIP', x);
 		table.send(table.a, 'FLIP', y);
+		table.advance(30_000);
+		expect(table.points()).toEqual([0, 0]);
+		table.gm('CHECK');
 		expect(table.points()).toEqual([1, 0]);
 		expect(table.turn()).toBe(table.a);
 	});
@@ -36,7 +45,13 @@ describe('Memory', () => {
 		table.send(table.a, 'FLIP', x);
 		table.send(table.a, 'FLIP', y);
 		expect(table.stage().cards.filter((card: any) => card.face)).toHaveLength(2);
-		table.advance(2_000);
+		table.advance(30_000);
+		expect(table.stage().cards.filter((card: any) => card.face)).toHaveLength(2);
+		table.gm('CHECK');
+		expect(table.sounds.at(-1)).toBe('wrong');
+		// Ein zweiter Druck ändert nichts mehr.
+		table.gm('CHECK');
+		table.advance(1_000);
 		expect(table.stage().cards.filter((card: any) => card.face)).toHaveLength(0);
 		expect(table.turn()).toBe(table.b);
 	});
@@ -57,7 +72,8 @@ describe('Memory', () => {
 			const [[x], [y]] = pairs(table);
 			table.send(table.turn()!, 'FLIP', x);
 			table.send(table.turn()!, 'FLIP', y);
-			table.advance(2_000);
+			table.gm('CHECK');
+			table.advance(1_000);
 			order.push(table.turn());
 		}
 		expect(order).toEqual([table.a, table.b, table.c, table.d, table.a]);
@@ -79,14 +95,14 @@ describe('Memory', () => {
 
 	it('endet, wenn das Feld leer ist, und kennt den Sieger', () => {
 		const table = start();
-		pairs(table).forEach((pair) => pair.forEach((at) => table.send(table.a, 'FLIP', at)));
+		clear(table);
 		expect(table.over()).toEqual({ winner: table.violett });
 		expect(table.points()).toEqual([6, 0]);
 	});
 
 	it('teilt bei mehreren Runden neu aus, das andere Team beginnt', () => {
 		const table = start({ settings: { grid: '4x3', rounds: 2 } });
-		pairs(table).forEach((pair) => pair.forEach((at) => table.send(table.a, 'FLIP', at)));
+		clear(table);
 		expect(table.over()).toBeNull();
 		table.gm('NEXT_ROUND');
 		expect(table.stage().cards.every((card: any) => !card.face)).toBe(true);
@@ -98,6 +114,7 @@ describe('Memory', () => {
 		const [[x, y]] = pairs(table);
 		table.send(table.a, 'FLIP', x);
 		table.send(table.a, 'FLIP', y);
+		table.gm('CHECK');
 		const before = motifs(table);
 		table.restart();
 		expect(motifs(table)).toEqual(before);
