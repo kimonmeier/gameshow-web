@@ -61,7 +61,18 @@ Einmalig:
 2. Den Inhalt der Datei auf GitHub als Secret `GSGAME_KEY` hinterlegen, `gameshow-sdk/trusted-keys.json` einchecken.
 3. Wahlweise `SENTRY_DSN` als Secret für Fehlerberichte.
 
-Danach jedes Mal: Version in `gameshow-desktop/package.json` erhöhen, Tag setzen (`v1.0.1`) und pushen. GitHub baut einen Entwurf unter «Releases». Erst wenn du ihn freigibst, holen ihn die Apps. Mit `v1.1.0-beta.1` und dem Haken «pre-release» geht er nur an Apps mit eingeschalteter Beta.
+Danach jedes Mal auf GitHub: «Actions» → «Release» → «Run workflow» auf dem Branch `release`. Der Lauf prüft den Code, bestimmt die Version, ergänzt `CHANGELOG.md` und setzt den Tag. Version und Tag nie von Hand setzen. GitHub baut einen Entwurf unter «Releases», der Changelog steht schon drin. Erst wenn du ihn freigibst, holen ihn die Apps. Mit dem Haken «Als Beta veröffentlichen» (`1.1.0-beta.1`) geht er nur an Apps mit eingeschalteter Beta. Das Docker-Image ist sofort da.
+
+Die Version folgt aus den Commits seit dem letzten Release ([Conventional Commits](https://www.conventionalcommits.org/de)), der stärkste zählt:
+
+| Commit | Version |
+| --- | --- |
+| `fix: …`, `perf: …`, `revert: …` | 1.0.2 → 1.0.3 |
+| `feat: …` | 1.0.2 → 1.1.0 |
+| `feat!: …` oder `BREAKING CHANGE: …` im Text | 1.0.2 → 2.0.0 |
+| `chore`, `docs`, `ci`, `refactor`, `test` … | kein Release, nicht im Changelog |
+
+Commits ohne so einen Anfang fehlen im Changelog, der Lauf listet sie auf. Bei «Squash and merge» zählt der Titel des Pull Requests. Vorher ansehen, ohne etwas zu ändern: `node scripts/version.mjs --dry-run`
 
 Windows zeigt beim ersten Installieren «Unbekannter Herausgeber», weil die App kein bezahltes Zertifikat hat.
 

@@ -4,6 +4,8 @@ on:
   push:
     branches: [master, main]
   pull_request:
+  # Der Release prüft damit vor dem Veröffentlichen.
+  workflow_call:
 
 jobs:
   pruefen:

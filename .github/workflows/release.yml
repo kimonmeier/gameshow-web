@@ -1,35 +1,78 @@
 name: Release
 
-# Ein Tag wie v1.0.0 oder v1.1.0-beta.1 baut Installer, Spiele und Server.
+# Von Hand starten: Actions → Release → Run workflow.
+# Die Commits seit dem letzten Release bestimmen Version und Changelog (scripts/version.mjs).
+# Danach entstehen der Tag, der Installer, die Spiele und der Server.
 # Das Ergebnis liegt als Entwurf unter Releases und geht erst nach dem Freigeben an die Apps.
 # Das Docker-Image des Servers ist dagegen sofort da: ghcr.io/<konto>/gameshow-server.
 on:
-  push:
-    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      beta:
+        description: Als Beta veröffentlichen
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency: release
 
 jobs:
+  pruefen:
+    if: github.ref == 'refs/heads/release'
+    uses: ./.github/workflows/ci.yml
+
+  version:
+    needs: pruefen
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Alle Commits und Tags, sonst fehlt der letzte Release.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Version und Changelog bestimmen
+        id: version
+        run: node scripts/version.mjs ${{ inputs.beta && '--beta' || '' }}
+      - name: Commit und Tag pushen
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add CHANGELOG.md gameshow-desktop/package.json
+          git commit -m "chore(release): v$VERSION"
+          git tag "v$VERSION"
+          # Beides oder nichts, auch wenn inzwischen jemand gepusht hat.
+          git push --atomic origin HEAD:refs/heads/release "refs/tags/v$VERSION"
+
   windows:
+    needs: version
     runs-on: windows-latest
+    permissions:
+      contents: write
     env:
       RELEASE: '1'
       GSGAME_KEY: ${{ secrets.GSGAME_KEY }}
       SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: v${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: v${{ needs.version.outputs.version }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: yarn
       - run: yarn install --frozen-lockfile
-      - name: Tag und Version vergleichen
-        shell: bash
-        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./gameshow-desktop/package.json').version")"
-      - run: yarn run check
-      - run: yarn test
       - run: yarn build
       - run: yarn workspace gameshow-desktop electron-builder --win --publish always
       - name: Spiele und Server anhängen
@@ -39,18 +82,29 @@ jobs:
           cp gameshow-server/dist/index.mjs paket/server.mjs
           cp .env.example paket/
           cp games/dist/*.gsgame paket/spiele/
-          7z a "gameshow-server-$GITHUB_REF_NAME.zip" ./paket/*
-          gh release upload "$GITHUB_REF_NAME" games/dist/*.gsgame "gameshow-server-$GITHUB_REF_NAME.zip" --clobber
+          7z a "gameshow-server-$TAG.zip" ./paket/*
+          gh release upload "$TAG" games/dist/*.gsgame "gameshow-server-$TAG.zip" --clobber
+      - name: Changelog in den Entwurf schreiben
+        shell: bash
+        run: |
+          node scripts/version.mjs --notes "${TAG#v}" > notizen.md
+          beta=false
+          [[ "$TAG" != *-* ]] || beta=true
+          gh release edit "$TAG" --notes-file notizen.md --prerelease=$beta
 
   docker:
     # Erst wenn Tests und App durch sind.
-    needs: windows
+    needs: [version, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: v${{ needs.version.outputs.version }}
       - name: Image bauen
         env:
           GSGAME_KEY: ${{ secrets.GSGAME_KEY }}
@@ -63,9 +117,9 @@ jobs:
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/gameshow-server"
-          tags=("${GITHUB_REF_NAME#v}")
+          tags=("$VERSION")
           # Eine Beta (v1.1.0-beta.1) wird nie zu «latest».
-          [[ "$GITHUB_REF_NAME" == *-* ]] || tags+=(latest)
+          [[ "$VERSION" == *-* ]] || tags+=(latest)
           for tag in "${tags[@]}"; do
             docker tag gameshow-server "$image:$tag"
             docker push "$image:$tag"
