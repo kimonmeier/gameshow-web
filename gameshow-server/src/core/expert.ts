@@ -216,7 +216,8 @@ export class Expert {
 		}
 
 		const sizes = show.teams.map(({ id }) => show.members(id).length);
-		if (sizes.some((size) => size > 2)) throw new Refused('Auf jeder Seite spielen höchstens zwei Personen.');
+		if (sizes.some((size) => size > 2))
+			throw new Refused('Auf jeder Seite spielen höchstens zwei Personen.');
 		if (!run) return;
 		if (sizes.some((size) => !run.game.server.teamSizes.includes(size))) {
 			throw new Refused('Mit dieser Aufteilung geht das laufende Spiel nicht.');
@@ -459,7 +460,13 @@ export class Expert {
 			title: person.name,
 			values: {
 				name: field('Name', NAME, person, 'name'),
-				team: field(show.teamPlay ? 'Team' : 'Seite', orNone(team), person, 'team', 'Leer heisst Ersatzbank.'),
+				team: field(
+					show.teamPlay ? 'Team' : 'Seite',
+					orNone(team),
+					person,
+					'team',
+					'Leer heisst Ersatzbank.',
+				),
 				connected: field(
 					'Verbunden',
 					bool,
@@ -469,6 +476,7 @@ export class Expert {
 				),
 				cameraStatus: field('Kamera', CAMERA, person, 'cameraStatus'),
 				cameraShown: field('Kamera eingeblendet', bool, person, 'cameraShown'),
+				mayStream: field('Darf den Bildschirm teilen', bool, person, 'mayStream'),
 				away: value('Nicht im Spielfenster', bool, ...since(person, 'awaySince')),
 				cameraOff: value('Kamera fehlt in der Runde', bool, ...since(person, 'cameraOffSince')),
 				roundTrips: {

@@ -109,6 +109,10 @@ it('lässt Sätze fürs Team bei 1 gegen 1 weg', () => {
 	const text = 'Eins. {Zwei.} Drei.\n';
 	expect(rulesText(text, false)).toBe('Eins. Drei.');
 	expect(rulesText(text, true)).toBe('Eins. Zwei. Drei.');
+
+	const both = 'Der Punkt geht an {das andere Team // die andere Person}. {Im Team. // Allein.}';
+	expect(rulesText(both, true)).toBe('Der Punkt geht an das andere Team. Im Team.');
+	expect(rulesText(both, false)).toBe('Der Punkt geht an die andere Person. Allein.');
 });
 
 it('setzt Einstellungen in den Regeltext ein', () => {

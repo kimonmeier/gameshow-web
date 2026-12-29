@@ -16,15 +16,18 @@ const start = (size: 1 | 2 = 1) => {
 	return table;
 };
 
+/** Lässt die restlichen Buchstaben durchlaufen. */
+const reveal = (table: ReturnType<typeof start>) => table.advance(3_000);
+
 describe('Buchstabenraten', () => {
-	it('deckt Buchstaben an der richtigen Stelle auf, klein und ohne Lücken', () => {
+	it('deckt Buchstaben an der richtigen Stelle auf, in ihrer Schreibweise und ohne Lücken', () => {
 		const table = start();
 		expect(table.stage().text).toBe('');
 		for (let shown = 1; shown <= 7; shown++) {
 			table.advance(2_500);
 			const { text } = table.stage();
 			expect(text).toHaveLength(shown);
-			expect('chemnitz').toMatch(new RegExp([...text].join('.*')));
+			expect('Chemnitz').toMatch(new RegExp([...text].join('.*')));
 		}
 	});
 
@@ -35,64 +38,80 @@ describe('Buchstabenraten', () => {
 		expect(table.master().word).toBe('Chemnitz');
 	});
 
-	it('hält beim Buzzern an und wertet «Richtig»', () => {
+	it('hält beim Buzzern an und zeigt nach dem Urteil zuerst den Rest', () => {
 		const table = start();
 		table.advance(2_500);
 		table.buzz(table.b);
-		expect(table.stage().answering).toBe(table.b);
 		const { text } = table.stage();
 		table.advance(20_000);
-		expect(table.stage().text).toBe(text);
-		table.gm('JUDGE', true);
-		expect(table.points()).toEqual([0, 1]);
-		expect(table.stage().word).toBe('Chemnitz');
-	});
+		expect(table.stage()).toMatchObject({ step: 'buzzed', answering: table.b, text });
 
-	it('sperrt nach «Falsch» das ganze Team für dieses Wort', () => {
-		const table = start(2);
-		table.buzz(table.a);
-		table.gm('JUDGE', false);
-		table.buzz(table.c);
-		expect(table.stage().answering).toBeNull();
-		table.buzz(table.d);
-		expect(table.stage().answering).toBe(table.d);
-		table.gm('JUDGE', false);
-		expect(table.stage()).toMatchObject({ solved: true, winner: null });
+		table.gm('JUDGE', true);
+		table.advance(400);
+		// Bis zur Auflösung verrät nichts, wie das Urteil lautet.
+		expect(table.stage()).toMatchObject({ step: 'rush', right: null, word: null });
+		expect(table.stage().text.length).toBeGreaterThan(text.length);
 		expect(table.points()).toEqual([0, 0]);
+		expect(table.sounds).not.toContain('right');
+
+		reveal(table);
+		expect(table.stage()).toMatchObject({ step: 'solved', right: true, word: 'Chemnitz' });
+		expect(table.points()).toEqual([0, 1]);
+		expect(table.sounds.at(-1)).toBe('right');
 	});
 
-	it('beginnt beim nächsten Wort wieder mit allen', () => {
+	it('gibt bei «Falsch» der Gegenseite den Punkt, auf Wunsch niemandem', () => {
+		for (const wrongGivesPoint of [true, false]) {
+			const table = playtest(game, { size: 2, settings: { ...settings, wrongGivesPoint } });
+			table.gm('NEXT');
+			table.buzz(table.c);
+			table.gm('JUDGE', false);
+			reveal(table);
+			expect(table.points()).toEqual([0, wrongGivesPoint ? 1 : 0]);
+			expect(table.stage()).toMatchObject({ step: 'solved', right: false });
+			expect(table.sounds.at(-1)).toBe('wrong');
+		}
+	});
+
+	it('sagt zu jedem Buchstaben, als wievielter er kam', () => {
 		const table = start();
-		table.buzz(table.a);
-		table.gm('JUDGE', false);
-		table.buzz(table.b);
-		table.gm('JUDGE', true);
-		table.gm('NEXT');
-		table.buzz(table.a);
-		expect(table.stage().answering).toBe(table.a);
+		table.advance(2_500);
+		const [first] = table.stage().text;
+		table.advance(5_000);
+		const { text, order } = table.stage();
+		expect([...order].sort()).toEqual([0, 1, 2]);
+		expect(text[order.indexOf(0)]).toBe(first);
 	});
 
 	it('zählt Leerzeichen nicht als Buchstaben', () => {
 		const table = start();
 		table.gm('SKIP');
+		reveal(table);
 		table.gm('NEXT');
 		table.advance(2_500 * 7);
-		expect(table.stage().text).toBe('newyork');
+		expect(table.stage().text).toBe('NewYork');
+		table.gm('SKIP');
+		reveal(table);
+		expect(table.stage().word).toBe('New York');
 	});
 
-	it('löst auf, wenn niemand buzzert', () => {
+	it('wartet mit dem vollen Wort auf den Gamemaster', () => {
 		const table = start();
-		table.advance(2_500 * 8 + 8_000);
-		expect(table.stage()).toMatchObject({ solved: true, winner: null });
+		table.advance(60_000);
+		expect(table.stage()).toMatchObject({ step: 'open', text: 'Chemnitz', word: null });
+		table.gm('SKIP');
+		reveal(table);
+		expect(table.stage()).toMatchObject({ step: 'solved', winner: null, right: null });
 	});
 
 	it('ist mit genug Punkten entschieden', () => {
 		const table = start();
-		table.buzz(table.a);
-		table.gm('JUDGE', true);
-		table.gm('NEXT');
-		table.buzz(table.a);
-		table.gm('JUDGE', true);
+		for (let i = 0; i < 2; i++) {
+			table.buzz(table.a);
+			table.gm('JUDGE', true);
+			reveal(table);
+			table.gm('NEXT');
+		}
 		expect(table.over()).toEqual({ winner: table.violett });
 	});
 
