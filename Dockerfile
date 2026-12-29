@@ -21,10 +21,14 @@ COPY gameshow-server gameshow-server
 COPY games games
 # Die Apps nehmen nur Spiele an, deren Schlüssel sie kennen. Er muss darum derselbe sein
 # wie beim Bau der App. Er ist nur während dieses Schritts da und landet nicht im Image.
+# Mit RELEASE=1 vertraut der Server nur den Schlüsseln aus trusted-keys.json, wie die App.
+ARG RELEASE
 RUN --mount=type=secret,id=gsgame_key,target=/app/.keys/dev.pem,required=true \
+	if [ "$RELEASE" = 1 ]; then export GSGAME_KEY="$(cat .keys/dev.pem)"; fi && \
 	yarn workspace gameshow-games run build && yarn workspace gameshow-server run build
 
 FROM node:24-slim
+LABEL org.opencontainers.image.source=https://github.com/kimonmeier/gameshow-web
 WORKDIR /app
 ENV NODE_ENV=production PORT=3001 DATA_DIR=/data GAMES_DIR=/app/spiele
 COPY --from=bauen /app/gameshow-server/dist/index.mjs server.mjs

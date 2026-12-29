@@ -138,6 +138,13 @@ describe('Server über echte Verbindungen', () => {
 	}
 	const clicks = (client: Client) => (client.view.game?.view as any)?.clicks;
 
+	it('spricht nur über WebSocket, nie über wiederholte Anfragen', async () => {
+		const polling = await fetch(`${url}/socket.io/?EIO=4&transport=polling`);
+		expect(polling.status).toBe(400);
+		const gm = await gamemaster();
+		expect((gm as unknown as Socket).io.engine.transport.name).toBe('websocket');
+	});
+
 	it('lehnt falsche Codes, fehlende Zustimmung und alte Apps ab', async () => {
 		const { joinCode } = server.show;
 		const cases: [Partial<Handshake>, string][] = [

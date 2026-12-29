@@ -53,7 +53,7 @@ describe('Speicher für Spiele', () => {
 	});
 	afterEach(() => {
 		server.close();
-		rmSync(folder, { recursive: true, force: true });
+		rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 	});
 
 	it('lädt ein Spiel einmal und nie den Serverteil', async () => {
