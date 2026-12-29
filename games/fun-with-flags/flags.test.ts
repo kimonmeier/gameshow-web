@@ -8,18 +8,16 @@ const data = readFileSync(new URL('laender.json', secret), 'utf8');
 const countries = JSON.parse(data) as {
 	code: string;
 	name: string;
-	similar: string[];
 	twins: string[];
 }[];
 const start = (options: Parameters<typeof playtest>[1] = {}) =>
 	playtest(game, { files: { 'laender.json': data }, ...options });
 
 describe('Flaggen', () => {
-	it('hat zu jedem Land ein Bild und genug ähnliche', () => {
+	it('hat zu jedem Land ein Bild', () => {
 		const files = new Set(readdirSync(new URL('flaggen', secret)));
-		for (const { code, similar } of countries) {
+		for (const { code } of countries) {
 			expect(files.has(`${code}.svg`)).toBe(true);
-			expect(similar.length).toBeGreaterThanOrEqual(9);
 		}
 	});
 
@@ -32,70 +30,87 @@ describe('Flaggen', () => {
 });
 
 describe('Fun with Flags', () => {
-	it('gibt für jede richtige Wahl einen Punkt, im Team bis zu zwei', () => {
-		const table = start({ size: 2 });
-		table.gm('NEXT');
-		const { correct } = table.master();
-		const wrong = (correct + 1) % 6;
-		table.send(table.a, 'PICK', correct);
-		table.send(table.c, 'PICK', correct);
-		table.send(table.b, 'PICK', correct);
-		table.send(table.d, 'PICK', wrong);
-		expect(table.points()).toEqual([2, 1]);
-		expect(table.stage().open).toBe(false);
-	});
-
-	it('hält die erste Wahl fest und zeigt anderen nur, dass gewählt wurde', () => {
+	it('zeigt genau eine Flagge und verrät das Land nur dem Gamemaster', () => {
 		const table = start();
 		table.gm('NEXT');
-		table.send(table.a, 'PICK', 2);
-		table.send(table.a, 'PICK', 3);
-		expect(table.player(table.a).mine).toBe(2);
-		expect(table.player(table.b)).toMatchObject({ picked: [table.a], picks: null, correct: null });
-		expect(table.stage()).toMatchObject({ picks: null, correct: null });
+		expect(table.stage()).toMatchObject({ step: 'open', country: null, twins: [] });
+		expect(table.stage().flag).toMatch(/^\/geheim\/[0-9a-f]{32}$/);
+		expect(table.leaked('stage', 'players')).not.toContain(table.master().country);
 	});
 
-	it('löst nach zehn Sekunden auf', () => {
+	it('löst erst nach dem Urteil des Gamemasters auf', () => {
 		const table = start();
 		table.gm('NEXT');
-		table.advance(10_000);
-		expect(table.stage().open).toBe(false);
+		table.buzz(table.b);
+		table.advance(60_000);
+		expect(table.stage()).toMatchObject({ step: 'buzzed', answering: table.b });
+		table.gm('JUDGE', true);
+		expect(table.stage()).toMatchObject({ step: 'rush', country: null, right: null });
 		expect(table.points()).toEqual([0, 0]);
+		table.advance(1_250);
+		expect(table.stage()).toMatchObject({ step: 'solved', right: true, winner: table.cyan });
+		expect(table.points()).toEqual([0, 1]);
 	});
 
-	it('stellt nie zweimal dasselbe Land und nie zwei gleiche Flaggen neben die Lösung', () => {
-		for (const difficulty of ['easy', 'hard']) {
-			const table = start({ settings: { questions: 40, difficulty } });
-			const seen = new Set<string>();
-			for (let i = 0; i < 40; i++) {
-				table.gm('NEXT');
-				seen.add(table.stage().country);
-				table.advance(10_000);
-			}
-			expect(seen.size).toBe(40);
+	it('gibt bei «Falsch» der Gegenseite den Punkt, auf Wunsch niemandem', () => {
+		for (const wrongGivesPoint of [true, false]) {
+			const table = start({ size: 2, settings: { wrongGivesPoint } });
+			table.gm('NEXT');
+			table.buzz(table.a);
+			table.gm('JUDGE', false);
+			table.advance(1_250);
+			expect(table.points()).toEqual([0, wrongGivesPoint ? 1 : 0]);
 		}
 	});
 
-	it('entscheidet einen Gleichstand mit einer Buzzerfrage', () => {
-		const table = start({ settings: { questions: 1 } });
+	it('wartet nach Ablauf der Zeit auf den Gamemaster', () => {
+		const table = start();
 		table.gm('NEXT');
-		table.advance(10_000);
-		expect(table.over()).toBeNull();
-		table.gm('NEXT');
-		expect(table.stage()).toMatchObject({ mode: 'duel', country: null });
-		expect(table.master().country).toBeTruthy();
+		table.advance(60_000);
 		table.buzz(table.a);
-		table.gm('JUDGE', false);
-		expect(table.over()).toEqual({ winner: table.cyan });
+		expect(table.stage()).toMatchObject({ step: 'closed', country: null, answering: null });
+		table.gm('SKIP');
+		expect(table.stage()).toMatchObject({ step: 'solved', winner: null });
+		expect(table.stage().country).toBeTruthy();
+	});
+
+	it('nennt dem Gamemaster Länder mit derselben Flagge', () => {
+		const table = start();
+		table.gm('NEXT');
+		table.set('game', { country: 'mc' });
+		expect(table.master().twins).toContain('Indonesien');
+	});
+
+	it('zeigt nie zweimal dasselbe Land und endet, wenn keines mehr da ist', () => {
+		const table = start({ settings: { continent: 'OC' } });
+		const seen = new Set<string>();
+		const total = table.stage().left;
+		for (let i = 0; i < total; i++) {
+			table.gm('NEXT');
+			table.gm('SKIP');
+			seen.add(table.stage().country);
+		}
+		expect(seen.size).toBe(total);
+		table.gm('NEXT');
+		expect(table.over()).toEqual({ winner: null });
+	});
+
+	it('ist mit genug Punkten entschieden', () => {
+		const table = start({ settings: { toWin: 1 } });
+		table.gm('NEXT');
+		table.buzz(table.a);
+		table.gm('JUDGE', true);
+		table.advance(1_250);
+		expect(table.over()).toEqual({ winner: table.violett });
 	});
 
 	it('ersetzt nach einem Neustart die angefangene Frage', () => {
 		const table = start();
 		table.gm('NEXT');
-		const { country } = table.stage();
+		const { country } = table.master();
 		table.restart();
 		table.gm('NEXT');
 		expect(table.stage().number).toBe(1);
-		expect(table.stage().country).not.toBe(country);
+		expect(table.master().country).not.toBe(country);
 	});
 });
