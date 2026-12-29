@@ -1,68 +1,65 @@
 import { randomInt } from 'node:crypto';
 import type { PlayerId, ServerGame, TeamId } from 'gameshow-sdk';
-import {
-	bool,
-	choice,
-	int,
-	list,
-	orNone,
-	player,
-	playerValue,
-	setValue,
-	value,
-} from 'gameshow-sdk/values';
+import { bool, choice, int, orNone, player, setValue, team, value } from 'gameshow-sdk/values';
 import { z } from 'zod';
+import { award } from '../../shared/award';
 
 interface Country {
 	code: string;
 	name: string;
 	continent: string;
-	/** Länder mit ähnlicher Flagge, die ähnlichste zuerst. */
-	similar: string[];
-	/** Praktisch dieselbe Flagge, etwa Monaco und Indonesien. Nie zusammen in einer Frage. */
+	/** Praktisch dieselbe Flagge, etwa Monaco und Indonesien. */
 	twins: string[];
 }
 interface Settings {
-	questions: number;
 	seconds: number;
+	toWin: number;
+	wrongGivesPoint: boolean;
 	continent: string;
-	difficulty: 'easy' | 'hard';
 }
+export type Step = 'waiting' | 'open' | 'closed' | 'buzzed' | 'rush' | 'solved';
 export interface View {
-	mode: 'waiting' | 'question' | 'duel';
 	number: number;
-	total: number;
-	country: string | null;
-	flags: string[];
-	open: boolean;
-	/** Wer schon gewählt hat, nie was. */
-	picked: PlayerId[];
-	mine: number | null;
-	picks: { player: PlayerId; flag: number }[] | null;
-	/** Vor der Auflösung nur beim Gamemaster. */
-	correct: number | null;
+	step: Step;
+	flag: string | null;
 	answering: PlayerId | null;
+	/** Vor der Auflösung nur beim Gamemaster. */
+	country: string | null;
+	/** Länder mit derselben Flagge, nur für den Gamemaster. */
+	twins: string[];
+	/** Das Urteil des Gamemasters, bis zur Auflösung kennt nur er es. */
+	right: boolean | null;
+	winner: TeamId | null;
+	toWin: number;
+	left: number;
 }
 interface Saved {
 	number: number;
 	asked: string[];
 }
 
-const CHOICES = 6;
+/** Nach dem Urteil bleibt es kurz spannend. So lang ist auch der Trommelwirbel. */
+const PAUSE_MS = 1_250;
 
 export default {
 	apiVersion: 1,
 	teamSizes: [1, 2],
 	settings: [
-		{ key: 'questions', label: 'Fragen', type: 'number', default: 8, min: 1, max: 40 },
 		{
 			key: 'seconds',
-			label: 'Zeit pro Frage',
+			label: 'Zeit pro Flagge',
 			type: 'number',
 			unit: 's',
-			default: 10,
+			default: 20,
 			min: 3,
-			max: 60,
+			max: 120,
+		},
+		{ key: 'toWin', label: 'Punkte zum Sieg', type: 'number', default: 5, min: 1, max: 20 },
+		{
+			key: 'wrongGivesPoint',
+			label: 'Bei «Falsch» punktet die Gegenseite',
+			type: 'boolean',
+			default: true,
 		},
 		{
 			key: 'continent',
@@ -78,214 +75,140 @@ export default {
 				{ value: 'OC', label: 'Ozeanien' },
 			],
 		},
-		{
-			key: 'difficulty',
-			label: 'Falsche Flaggen',
-			type: 'select',
-			default: 'hard',
-			options: [
-				{ value: 'hard', label: 'sehr ähnlich' },
-				{ value: 'easy', label: 'zufällig' },
-			],
-		},
 	],
 	messages: {
 		NEXT: { from: 'gamemaster', schema: z.undefined() },
-		PICK: {
-			from: 'player',
-			schema: z
-				.number()
-				.int()
-				.min(0)
-				.max(CHOICES - 1),
-		},
 		JUDGE: { from: 'gamemaster', schema: z.boolean() },
+		SKIP: { from: 'gamemaster', schema: z.undefined() },
 	},
 
 	create(ctx, settings, saved?: Saved) {
 		const countries: Country[] = JSON.parse(ctx.secretText('laender.json'));
 		const byCode = new Map(countries.map((country) => [country.code, country]));
-		const pool = () =>
-			countries.filter(
-				({ continent }) => settings.continent === 'all' || continent === settings.continent,
-			);
-		const total = () => Math.min(settings.questions, pool().length);
 		const asked = new Set(saved?.asked);
-		const picks = new Map<PlayerId, number>();
 		let number = saved?.number ?? 0;
-		let mode: View['mode'] = 'waiting';
+		let step: Step = 'waiting';
 		let country: Country | undefined;
-		let choices: Country[] = [];
-		let flags: string[] = [];
-		let correct = 0;
-		let open = false;
+		let flag: string | null = null;
 		let answering: PlayerId | null = null;
-		let stopClock = () => {};
+		let right: boolean | null = null;
+		let winner: TeamId | null = null;
+		let stop = () => {};
 
-		// Zufallsadressen: Aus „ci.svg“ könnte sonst jeder die Lösung ablesen.
-		const flagOf = ({ code }: Country) => ctx.secretAsset(`flaggen/${code}.svg`);
+		const fresh = () =>
+			countries.filter(
+				({ code, continent }) =>
+					!asked.has(code) && (settings.continent === 'all' || continent === settings.continent),
+			);
 
-		function offer(next: Country[]) {
-			choices = next;
-			flags = choices.map(flagOf);
+		function use(next: Country | undefined) {
+			country = next;
+			// Zufallsadresse: Aus «ci.svg» könnte sonst jeder die Lösung ablesen.
+			flag = next ? ctx.secretAsset(`flaggen/${next.code}.svg`) : null;
 		}
 
-		function drawCountry(): Country {
-			const fresh = pool().filter(({ code }) => !asked.has(code));
-			const from = fresh.length ? fresh : countries.filter(({ code }) => !asked.has(code));
-			const drawn = from[randomInt(from.length)];
-			asked.add(drawn.code);
-			return drawn;
-		}
-
-		function wrongOnes({ code, similar, twins }: Country): Country[] {
-			const others =
-				settings.difficulty === 'hard'
-					? similar.slice(0, 9)
-					: countries.map((c) => c.code).filter((c) => c !== code && !twins.includes(c));
-			const result: Country[] = [];
-			while (result.length < CHOICES - 1) {
-				const [picked] = others.splice(randomInt(others.length), 1);
-				result.push(byCode.get(picked)!);
-			}
-			return result;
-		}
-
-		function ask() {
-			country = drawCountry();
+		function next() {
+			const pool = fresh();
+			if (!pool.length) return ctx.finish();
+			use(pool[randomInt(pool.length)]);
+			asked.add(country!.code);
 			number += 1;
-			picks.clear();
-			correct = randomInt(CHOICES);
-			const mixed = wrongOnes(country);
-			mixed.splice(correct, 0, country);
-			offer(mixed);
-			mode = 'question';
-			open = true;
-			ctx.round.open({ mute: 'everyone' });
-			stopClock = ctx.clock.countdown(settings.seconds * 1000, reveal);
-		}
-
-		/** Gleichstand nach der letzten Frage: Eine Flagge, wer sie kennt, buzzert. */
-		function duel() {
-			country = drawCountry();
-			offer([country]);
-			mode = 'duel';
-			open = true;
 			answering = null;
+			right = null;
+			winner = null;
+			step = 'open';
+			ctx.sound('question');
 			ctx.round.open({ mute: 'opponents' });
+			stop = ctx.clock.countdown(settings.seconds * 1000, () => {
+				// Die Zeit ist um. Was es war, zeigt der Gamemaster.
+				step = 'closed';
+				ctx.buzzer.close();
+				ctx.round.close();
+			});
 			ctx.buzzer.open((player) => {
+				stop();
 				answering = player;
+				step = 'buzzed';
 			});
 			ctx.buzzer.revealed();
 		}
 
-		function reveal() {
-			if (!open || mode !== 'question') return;
-			open = false;
-			stopClock();
-			const right = [...picks].filter(([, flag]) => flag === correct).map(([id]) => id);
-			for (const player of right) ctx.teams.addPoints(ctx.teams.of(player).id, 1);
-			ctx.round.close(right);
-			ctx.sound('reveal');
-
-			const [a, b] = ctx.teams.all().map(({ id }) => ctx.teams.points(id));
-			if (number >= total() && a !== b) ctx.finish();
+		function judge(verdict: boolean) {
+			right = verdict;
+			step = 'rush';
+			ctx.round.close(verdict && answering ? [answering] : []);
+			ctx.sound('suspense');
+			stop = ctx.clock.after(PAUSE_MS, solve);
+		}
+		function solve() {
+			stop();
+			step = 'solved';
+			ctx.buzzer.close();
+			ctx.round.close();
+			if (answering && right !== null) winner = award(ctx, answering, right, settings);
+			else ctx.sound('reveal');
 		}
 
-		const everyonePicked = () => {
-			const present = ctx.players.all().filter((p) => p.connected);
-			return present.length > 0 && present.every((p) => picks.has(p.id));
-		};
-
 		return {
-			onMessage(type, payload, player) {
-				if (type === 'NEXT' && !open) {
-					if (number >= total()) duel();
-					else ask();
-				}
-				if (type === 'PICK' && player && open && mode === 'question' && !picks.has(player)) {
-					picks.set(player, payload as number);
-					if (everyonePicked()) reveal();
-				}
-				if (type === 'JUDGE' && answering) {
-					const team = ctx.teams.of(answering).id;
-					const winner = payload ? team : ctx.teams.other(team).id;
-					open = false;
-					ctx.round.close(payload ? [answering] : []);
-					ctx.sound(payload ? 'right' : 'wrong');
-					ctx.finish(winner);
-				}
-			},
-			onPresence() {
-				if (open && mode === 'question' && everyonePicked()) reveal();
+			onMessage(type, payload) {
+				if (type === 'NEXT' && (step === 'waiting' || step === 'solved')) next();
+				if (type === 'SKIP' && (step === 'open' || step === 'closed')) solve();
+				if (type === 'JUDGE' && step === 'buzzed') judge(payload as boolean);
 			},
 			repeat() {
-				open = false;
-				if (mode === 'duel') return duel();
-				number -= 1;
-				ask();
+				number = Math.max(number - 1, 0);
+				next();
 			},
-			view: (viewer): View => {
-				const knows = !open || viewer.role === 'gamemaster';
+			view: ({ role }): View => {
+				const master = role === 'gamemaster';
+				const knows = master || step === 'solved';
 				return {
-					mode,
 					number,
-					total: total(),
-					country: country && (mode !== 'duel' || knows) ? country.name : null,
-					flags,
-					open,
-					picked: [...picks.keys()],
-					mine: viewer.role === 'player' ? (picks.get(viewer.id) ?? null) : null,
-					picks: open ? null : [...picks].map(([player, flag]) => ({ player, flag })),
-					correct: country && mode === 'question' && knows ? correct : null,
+					step,
+					flag,
 					answering,
+					country: country && knows ? country.name : null,
+					twins: master ? (country?.twins ?? []).map((code) => byCode.get(code)!.name) : [],
+					right: knows ? right : null,
+					winner,
+					toWin: settings.toWin,
+					left: fresh().length,
 				};
 			},
-			// Eine angefangene Frage wird nach einem Neustart ersetzt.
+			// Eine angefangene Flagge wird nach einem Neustart ersetzt.
 			save: (): Saved => ({
-				number: open && mode === 'question' ? number - 1 : number,
+				number: step === 'waiting' || step === 'solved' ? number : number - 1,
 				asked: [...asked],
 			}),
 			values: () => {
 				const names = choice(Object.fromEntries(countries.map(({ code, name }) => [code, name])));
 				return {
-					mode: value(
-						'Abschnitt',
-						choice({ waiting: 'noch keine Frage', question: 'Frage', duel: 'Buzzerfrage' }),
-						() => mode,
-						(next) => (mode = next),
-					),
 					number: value(
-						'Nummer der Frage',
+						'Nummer der Flagge',
 						int(),
 						() => number,
 						(next) => (number = next),
+					),
+					step: value(
+						'Abschnitt',
+						choice({
+							waiting: 'noch keine Flagge',
+							open: 'es wird geraten',
+							closed: 'die Zeit ist um',
+							buzzed: 'jemand antwortet',
+							rush: 'gleich wird aufgelöst',
+							solved: 'aufgelöst',
+						}),
+						() => step,
+						(next: Step) => (step = next),
 					),
 					country: value(
 						'Gesuchtes Land',
 						orNone(names),
 						() => country?.code ?? null,
-						(next) => (country = next ? byCode.get(next) : undefined),
-					),
-					choices: value(
-						'Gezeigte Flaggen',
-						list(names),
-						() => choices.map(({ code }) => code),
-						(next) => offer(next.map((code) => byCode.get(code)!)),
-					),
-					correct: value(
-						'Richtige Flagge',
-						int(0, CHOICES - 1),
-						() => correct,
-						(next) => (correct = next),
-						'Zählt ab 0, oben links beginnt es.',
-					),
-					picks: playerValue('Gewählte Flagge', int(0, CHOICES - 1), picks, 'Zählt ab 0.'),
-					open: value(
-						'Es wird geraten',
-						bool,
-						() => open,
-						(next) => (open = next),
+						(next) => {
+							if (next !== (country?.code ?? null)) use(next ? byCode.get(next) : undefined);
+						},
 					),
 					asked: setValue('Schon gefragt', names, asked),
 					answering: value(
@@ -293,6 +216,18 @@ export default {
 						orNone(player),
 						() => answering,
 						(next) => (answering = next),
+					),
+					right: value(
+						'Antwort war richtig',
+						orNone(bool),
+						() => right,
+						(next) => (right = next),
+					),
+					winner: value(
+						'Punkt für',
+						orNone(team),
+						() => winner,
+						(next) => (winner = next),
 					),
 				};
 			},
