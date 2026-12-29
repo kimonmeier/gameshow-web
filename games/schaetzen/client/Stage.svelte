@@ -6,6 +6,7 @@
 	let { ctx }: { ctx: ClientContext<View> } = $props();
 	const game = useGame(() => ctx);
 	const view = $derived(game.view);
+	const plays = $derived(ctx.role === 'player' && !!ctx.me && view.step === 'open');
 	const locked = $derived(!!ctx.me && view.locked.includes(ctx.me));
 
 	let text = $state('');
@@ -47,7 +48,7 @@
 	}
 
 	const values = $derived([
-		...(view.guesses ?? []).map(({ value }) => value),
+		...view.guesses.map(({ value }) => value),
 		...(view.step === 'solution' && view.answer !== null ? [view.answer] : []),
 	]);
 	const low = $derived(Math.min(...values));
@@ -58,7 +59,7 @@
 	const rows = $derived.by(() => {
 		const ends: number[] = [];
 		return new Map(
-			[...(view.guesses ?? [])]
+			[...view.guesses]
 				.sort((a, b) => a.value - b.value)
 				.map(({ player, value }) => {
 					const place = at(value);
@@ -74,7 +75,7 @@
 <div class="wrap">
 	<h1>{view.question ?? 'Gleich kommt die erste Frage'}</h1>
 
-	{#if view.guesses}
+	{#if view.guesses.length || view.step === 'solution'}
 		<div class="line">
 			{#each view.guesses as { player, value } (player)}
 				<div
@@ -94,40 +95,42 @@
 			{#if !view.guesses.length}<p class="none">Niemand hat geschätzt</p>{/if}
 		</div>
 		<p class="info">
-			{#if view.step === 'guesses'}
-				Und richtig ist …
+			{#if view.step === 'closed'}
+				{view.guesses.length < view.locked.length ? '' : 'Und richtig ist …'}
 			{:else if view.winners.length === 2}
 				Gleich nah: Punkt für beide
 			{:else if view.winners.length}
-				Punkt für {game.label(view.winners[0])}
+				Am nächsten! Punkt für {game.label(view.winners[0])}
 			{/if}
 		</p>
-	{:else if view.step === 'open' && ctx.role === 'player' && ctx.me}
+	{:else if view.step !== 'waiting'}
+		<!-- Alle sehen dasselbe Feld, nur die Spieler können hineinschreiben. -->
 		<form onsubmit={lock}>
 			<div class="field">
-				<!-- svelte-ignore a11y_autofocus -->
-				<input
-					bind:value={text}
-					oninput={() => guess(parsed)}
-					onpaste={paste}
-					ondrop={paste}
-					disabled={locked || game.paused}
-					inputmode="decimal"
-					autocomplete="off"
-					autofocus
-					aria-label="Deine Schätzung"
-					placeholder="Zahl"
-				/>
+				{#if plays}
+					<!-- svelte-ignore a11y_autofocus -->
+					<input
+						bind:value={text}
+						oninput={() => guess(parsed)}
+						onpaste={paste}
+						ondrop={paste}
+						disabled={locked || game.paused}
+						inputmode="decimal"
+						autocomplete="off"
+						autofocus
+						aria-label="Deine Schätzung"
+						placeholder="?"
+					/>
+				{:else}
+					<div class="blank">?</div>
+				{/if}
 				<span>{view.unit}</span>
 			</div>
-			{#if locked}
-				<p>Abgegeben. Warte auf die anderen …</p>
-			{:else}
+			{#if plays && !locked}
 				<button type="submit" disabled={parsed === null || game.paused}>Abgeben</button>
 				{#if text && parsed === null}<p class="bad">Das ist keine Zahl.</p>{/if}
 			{/if}
 		</form>
-	{:else if view.step === 'open'}
 		<div class="people">
 			{#each game.people as person (person.id)}
 				<span
@@ -135,7 +138,11 @@
 					style="--c: {game.color(person.id)}"
 				>
 					{person.name}
-					{view.locked.includes(person.id) ? 'hat abgegeben' : 'überlegt …'}
+					{view.locked.includes(person.id)
+						? 'hat abgegeben'
+						: view.step === 'open'
+							? 'überlegt …'
+							: 'bis zum Schluss getippt'}
 				</span>
 			{/each}
 		</div>
@@ -168,7 +175,8 @@
 		gap: 1rem;
 		font: 400 3rem var(--font-show);
 	}
-	input {
+	input,
+	.blank {
 		width: 6em;
 		padding: 0.15em 0.4em;
 		border: 3px solid #6b4fa8;
@@ -177,6 +185,10 @@
 		color: #fff;
 		font: inherit;
 		text-align: right;
+	}
+	.blank {
+		color: #8f86b5;
+		text-align: center;
 	}
 	input:focus {
 		border-color: #fcd34d;
@@ -215,6 +227,7 @@
 		border-radius: 2rem;
 	}
 	.people .done {
+		animation: done 0.4s cubic-bezier(0.3, 1.6, 0.5, 1);
 		background: var(--c);
 		color: #0f0d17;
 		font-weight: 700;
@@ -235,7 +248,11 @@
 		border-radius: 0.8rem;
 		background: #171426;
 		white-space: nowrap;
-		animation: rise 0.4s ease-out;
+		transition:
+			left 0.6s cubic-bezier(0.3, 1.2, 0.5, 1),
+			bottom 0.4s,
+			background 0.3s;
+		animation: rise 0.5s cubic-bezier(0.2, 1.5, 0.4, 1);
 	}
 	.guess::after {
 		content: '';
@@ -250,6 +267,7 @@
 		font: 400 1.7rem/1.1 var(--font-show);
 	}
 	.best {
+		animation: best 0.6s cubic-bezier(0.3, 1.5, 0.5, 1);
 		background: var(--c);
 		color: #0f0d17;
 	}
@@ -263,7 +281,7 @@
 		color: #0f0d17;
 		font: 400 2rem var(--font-show);
 		white-space: nowrap;
-		animation: rise 0.4s ease-out;
+		animation: rise 0.6s cubic-bezier(0.2, 1.7, 0.4, 1);
 	}
 	.info {
 		min-height: 3.5rem;
@@ -272,6 +290,16 @@
 	.none {
 		position: absolute;
 		inset: 40% 0 auto;
+	}
+	@keyframes best {
+		40% {
+			scale: 1.16;
+		}
+	}
+	@keyframes done {
+		40% {
+			scale: 1.1;
+		}
 	}
 	@keyframes rise {
 		from {
