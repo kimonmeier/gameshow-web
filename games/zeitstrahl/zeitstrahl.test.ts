@@ -11,11 +11,14 @@ const start = (size: 1 | 2 = 1, extra = {}) => {
 	return table;
 };
 
+const reveal = (table: ReturnType<typeof playtest>) => table.gm('REVEAL');
+
 describe('Zeitstrahl', () => {
 	it('lässt eine richtige Karte liegen und gibt weiter', () => {
 		const table = start();
 		expect(table.stage().row.map((event: any) => event.year)).toEqual([1900, 1950]);
 		table.send(table.a, 'PLACE', 1);
+		reveal(table);
 		expect(table.stage().placed).toMatchObject({ correct: true });
 		table.gm('NEXT');
 		expect(table.stage().row.map((event: any) => event.year)).toEqual([1900, 1925, 1950]);
@@ -26,6 +29,7 @@ describe('Zeitstrahl', () => {
 	it('gibt bei einem Fehler den anderen den Punkt und beginnt neu', () => {
 		const table = start();
 		table.send(table.a, 'PLACE', 0);
+		reveal(table);
 		expect(table.points()).toEqual([0, 1]);
 		table.gm('NEXT');
 		expect(table.stage().row).toHaveLength(2);
@@ -47,6 +51,7 @@ describe('Zeitstrahl', () => {
 			});
 			table.gm('NEXT');
 			table.send(table.a, 'PLACE', gap - 1);
+			reveal(table);
 			expect(table.stage().placed.correct).toBe(true);
 		}
 	});
@@ -54,15 +59,24 @@ describe('Zeitstrahl', () => {
 	it('zählt abgelaufene Zeit als Fehler', () => {
 		const table = start();
 		table.advance(20_000);
+		expect(table.stage().placed).toMatchObject({ late: true, correct: null });
+		reveal(table);
 		expect(table.points()).toEqual([0, 1]);
 	});
 
-	it('verrät die Jahreszahl erst nach dem Ablegen', () => {
+	it('verrät die Jahreszahl und das Urteil erst beim Aufdecken', () => {
 		const table = start();
 		expect(table.stage().card.year).toBeNull();
 		expect(table.leaked('stage', 'players')).not.toContain('1925');
 		expect(table.master().card.year).toBe(1925);
 		table.send(table.a, 'PLACE', 1);
+		table.gm('NEXT');
+		for (const view of [table.stage(), table.player(table.a)]) {
+			expect(view).toMatchObject({ card: { year: null }, placed: { gap: 1, correct: null } });
+		}
+		expect(table.master().placed.correct).toBe(true);
+		expect(table.sounds.at(-1)).toBe('place');
+		reveal(table);
 		expect(table.stage().card.year).toBe(1925);
 	});
 
@@ -74,6 +88,7 @@ describe('Zeitstrahl', () => {
 		const order = [table.turn()];
 		for (let i = 0; i < 4; i++) {
 			table.send(table.turn()!, 'PLACE', 0);
+			reveal(table);
 			table.gm('NEXT');
 			order.push(table.turn());
 		}
@@ -91,12 +106,15 @@ describe('Zeitstrahl', () => {
 	it('gewinnt, wer zuerst drei Punkte hat', () => {
 		const table = start(1, { toWin: 1 });
 		table.send(table.a, 'PLACE', 0);
+		expect(table.over()).toBeNull();
+		reveal(table);
 		expect(table.over()).toEqual({ winner: table.cyan });
 	});
 
 	it('behält Reihe und Zug über einen Neustart', () => {
 		const table = start();
 		table.send(table.a, 'PLACE', 1);
+		reveal(table);
 		table.restart();
 		table.gm('NEXT');
 		expect(table.stage().row).toHaveLength(3);

@@ -1,7 +1,7 @@
 {
 	"id": "zeitstrahl",
 	"name": "Zeitstrahl",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"description": "Ordne Ereignisse richtig ein.",
 	"apiVersion": 1
 }

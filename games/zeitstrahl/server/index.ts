@@ -15,11 +15,13 @@ interface Settings {
 }
 export interface View {
 	row: Event[];
-	/** Karte, die gelegt wird. Das Jahr fehlt bis zum Ablegen. */
+	/** Karte, die gelegt wird. Das Jahr fehlt, bis der Gamemaster aufdeckt. */
 	card: { title: string; year: number | null } | null;
 	/** Lücke, über der die Person gerade schwebt. */
 	hover: number | null;
-	placed: { gap: number; correct: boolean; by: PlayerId | null } | null;
+	/** `correct` steht vor dem Aufdecken nur beim Gamemaster. `late`: Die Zeit war um. */
+	placed: { gap: number; correct: boolean | null; late: boolean; by: PlayerId | null } | null;
+	revealed: boolean;
 	open: boolean;
 	winner: TeamId | null;
 	toWin: number;
@@ -64,6 +66,7 @@ export default {
 	messages: {
 		NEXT: { from: 'gamemaster', schema: z.undefined() },
 		HOVER: { from: 'control', schema: z.number().int().min(0).max(60).nullable() },
+		REVEAL: { from: 'gamemaster', schema: z.undefined() },
 		PLACE: { from: 'control', schema: z.number().int().min(0).max(60) },
 	},
 
@@ -72,6 +75,7 @@ export default {
 		let card: Event | null = null;
 		let hover: number | null = null;
 		let placed: View['placed'] = null;
+		let revealed = false;
 		let open = false;
 		let winner: TeamId | null = null;
 		let stopClock = () => {};
@@ -88,11 +92,12 @@ export default {
 
 		/** Räumt den letzten Zug ab und gibt weiter. */
 		function settle() {
-			if (!placed) return;
+			if (!placed || !revealed) return;
 			if (!placed.correct) row = [];
 			else if (card) add(card);
 			ctx.turn.next();
 			placed = null;
+			revealed = false;
 			card = null;
 		}
 
@@ -109,6 +114,7 @@ export default {
 			hover = null;
 			winner = null;
 			open = true;
+			ctx.sound('question');
 			ctx.round.open({ mute: 'opponents' });
 			stopClock = ctx.clock.countdown(settings.seconds * 1000, () => place(null));
 		}
@@ -125,11 +131,18 @@ export default {
 				(gap === 0 || row[gap - 1].year <= card.year) &&
 				(gap === row.length || card.year <= row[gap].year);
 
-			placed = { gap: gap ?? hover ?? row.length, correct, by: player };
+			placed = { gap: gap ?? hover ?? row.length, correct, late: gap === null, by: player };
 			hover = null;
 			ctx.round.close(correct && player ? [player] : []);
-			ctx.sound(correct ? 'right' : 'wrong');
-			if (correct) return;
+			ctx.sound('place');
+		}
+
+		/** Erst jetzt sind das Jahr und das Urteil zu sehen. */
+		function reveal() {
+			if (!placed || revealed) return;
+			revealed = true;
+			ctx.sound(placed.correct ? 'right' : 'wrong');
+			if (placed.correct) return;
 
 			winner = ctx.teams.other(teamOnTurn()).id;
 			ctx.teams.addPoints(winner, 1);
@@ -138,7 +151,8 @@ export default {
 
 		return {
 			onMessage(type, payload) {
-				if (type === 'NEXT' && !open) next();
+				if (type === 'NEXT' && !open && (!placed || revealed)) next();
+				if (type === 'REVEAL') reveal();
 				if (type === 'HOVER' && open) hover = payload as number | null;
 				if (type === 'PLACE') place(payload as number);
 			},
@@ -146,6 +160,7 @@ export default {
 				// Dieselbe Person bekommt eine andere Karte, die Reihe bleibt.
 				open = false;
 				placed = null;
+				revealed = false;
 				card = null;
 				next();
 			},
@@ -153,10 +168,14 @@ export default {
 				row,
 				card: card && {
 					title: card.title,
-					year: open && viewer.role !== 'gamemaster' ? null : card.year,
+					year: !revealed && viewer.role !== 'gamemaster' ? null : card.year,
 				},
 				hover,
-				placed,
+				placed:
+					placed && !revealed && viewer.role !== 'gamemaster'
+						? { ...placed, correct: null }
+						: placed,
+				revealed,
 				open,
 				winner,
 				toWin: settings.toWin,
@@ -164,7 +183,8 @@ export default {
 			}),
 			save: () => {
 				const team = teamOnTurn();
-				return placed
+				// Eine noch verdeckte Karte wird nach einem Neustart ersetzt.
+				return placed && revealed
 					? {
 							row: placed.correct && card ? [...row, card].sort((a, b) => a.year - b.year) : [],
 							team: ctx.teams.other(team).id,
@@ -199,12 +219,19 @@ export default {
 						orNone(
 							object({
 								gap: ['Lücke', int(0, 60)],
-								correct: ['Richtig', bool],
+								correct: ['Richtig', orNone(bool)],
+								late: ['Zeit war um', bool],
 								by: ['Von', orNone(player)],
 							}),
 						),
 						() => placed,
 						(next) => (placed = next),
+					),
+					revealed: value(
+						'Aufgedeckt',
+						bool,
+						() => revealed,
+						(next) => (revealed = next),
 					),
 					open: value(
 						'Es wird gelegt',
