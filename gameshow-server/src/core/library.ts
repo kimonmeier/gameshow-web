@@ -188,6 +188,7 @@ export class Library {
 
 		const saved = this.saved(id);
 		const { settings, problems } = readSettings(game.server.settings, saved.settings);
+		if (!problems.length) problems.push(...(game.server.check?.(settings) ?? []));
 		const used = Object.fromEntries(
 			game.server.settings
 				.filter((field) => field.type === 'list')

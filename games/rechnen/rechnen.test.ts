@@ -1,14 +1,19 @@
-import { randomInt } from 'node:crypto';
 import { playtest } from 'gameshow-server/testing';
 import { describe, expect, it } from 'vitest';
 import game from './server';
-import { calculate, createTask, fits, format, parse, type Op } from './task';
+import tasks from './server/tasks.json';
+import { fits, format, parse, type Op } from './task';
 
 const start = (size: 1 | 2 = 1, settings: Record<string, unknown> = {}) => {
 	const table = playtest(game, { size, settings });
 	table.gm('NEXT');
 	table.set('game', { task: '(9 × 8) × (6 ÷ 3)' });
 	return table;
+};
+/** Rechnet nach und wartet den Trommelwirbel ab. */
+const check = (table: ReturnType<typeof start>) => {
+	table.gm('CHECK');
+	table.advance(1_250);
 };
 const good: Op[] = ['*', '*', '/'];
 const bad: Op[] = ['*', '+', '*'];
@@ -36,15 +41,8 @@ describe('Rechnungen', () => {
 		expect(fits(parse('7 × 3 ÷ 3'), ['/', '*'])).toBe(true);
 	});
 
-	it.each([1, 2, 3] as const)('gehen auf Stufe %i immer in ganzen Zahlen auf', (level) => {
-		for (let i = 0; i < 300; i++) {
-			const task = createTask(level, randomInt);
-			expect(fits(task, task.solution)).toBe(true);
-			calculate(task, task.solution, (step) => {
-				expect(Number.isInteger(step) && step >= 0).toBe(true);
-			});
-			expect(parse(format(task, task.solution))).toEqual(task);
-		}
+	it('gehen in der mitgelieferten Liste alle auf', () => {
+		for (const { task } of tasks) expect(format(parse(task), parse(task).solution)).toBe(task);
 	});
 });
 
@@ -61,8 +59,10 @@ describe('Rechnen', () => {
 			solution: null,
 		});
 		expect(table.master()).toMatchObject({ result: 144, right: true });
-		expect(table.points()).toEqual([0, 0]);
 		table.gm('CHECK');
+		expect(table.stage()).toMatchObject({ step: 'checking', result: null, right: false });
+		expect(table.points()).toEqual([0, 0]);
+		table.advance(1_250);
 		expect(table.stage()).toMatchObject({ step: 'solved', result: 144, right: true });
 		expect(table.points()).toEqual([1, 0]);
 	});
@@ -71,7 +71,7 @@ describe('Rechnen', () => {
 		const table = start();
 		table.send(table.a, 'FILL', bad);
 		table.buzz(table.a);
-		table.gm('CHECK');
+		check(table);
 		expect(table.stage()).toMatchObject({ result: 90, right: false, winner: table.cyan });
 		expect(table.points()).toEqual([0, 1]);
 	});
@@ -108,9 +108,11 @@ describe('Rechnen', () => {
 		expect(table.stage().answer).toEqual(bad);
 	});
 
-	it('löst nach Ablauf der Zeit ohne Punkt auf', () => {
+	it('wartet nach Ablauf der Zeit auf den Gamemaster', () => {
 		const table = start();
 		table.advance(60_000);
+		expect(table.stage()).toMatchObject({ step: 'closed', solution: null });
+		table.gm('SKIP');
 		expect(table.stage()).toMatchObject({ step: 'solved', solution: good, winner: null });
 		expect(table.points()).toEqual([0, 0]);
 	});
@@ -128,22 +130,42 @@ describe('Rechnen', () => {
 		table.set('game', { task: '4 + 0' });
 		table.send(table.a, 'FILL', ['/']);
 		table.buzz(table.a);
-		table.gm('CHECK');
+		check(table);
 		expect(table.stage()).toMatchObject({ result: null, right: false });
 		expect(table.points()).toEqual([0, 1]);
 	});
 
-	it('wird schwerer und endet beim siebten Punkt', () => {
-		const table = playtest(game);
-		const sizes: number[] = [];
-		for (let i = 0; i < 7; i++) {
+	it('nimmt nur die eingetragenen Rechnungen, der Reihe nach', () => {
+		const own = ['1 + 2', '(3 + 4) × 5', '20 − 6 ÷ 2'];
+		const table = playtest(game, { settings: { tasks: own.map((task) => ({ task })) } });
+		const seen: string[] = [];
+		for (let i = 0; i < own.length; i++) {
 			table.gm('NEXT');
-			sizes.push(table.stage().task.numbers.length);
+			const { task, solution } = table.master();
+			seen.push(format(task, solution));
+			table.gm('SKIP');
+		}
+		expect(seen).toEqual(own);
+		expect(table.stage().left).toBe(0);
+		table.gm('NEXT');
+		expect(table.over()).toEqual({ winner: null });
+	});
+
+	it('startet nicht mit einer Rechnung, die nicht aufgeht', () => {
+		const tasks = [{ task: '1 + 2' }, { task: '7 ÷ 2' }];
+		expect(() => playtest(game, { settings: { tasks } })).toThrow(
+			/Rechnung 2, «7 ÷ 2»: .*ganze Zahl/,
+		);
+	});
+
+	it('endet mit genug Punkten', () => {
+		const table = playtest(game, { settings: { toWin: 2 } });
+		for (let i = 0; i < 2; i++) {
+			table.gm('NEXT');
 			table.send(table.b, 'FILL', table.master().solution);
 			table.buzz(table.b);
-			table.gm('CHECK');
+			check(table);
 		}
-		expect(sizes).toEqual([3, 3, 3, 3, 3, 4, 4]);
 		expect(table.over()).toEqual({ winner: table.cyan });
 	});
 
@@ -158,7 +180,7 @@ describe('Rechnen', () => {
 		const table = start();
 		table.send(table.a, 'FILL', good);
 		table.buzz(table.a);
-		table.gm('CHECK');
+		check(table);
 		table.show.desk({ do: 'repeatRound' });
 		expect(table.points()).toEqual([0, 0]);
 		expect(table.stage()).toMatchObject({ step: 'open', number: 1, answering: null });
