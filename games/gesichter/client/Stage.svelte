@@ -8,20 +8,25 @@
 	let { ctx }: { ctx: ClientContext<View> } = $props();
 	const game = useGame(() => ctx);
 	const view = $derived(game.view);
+	const solved = $derived(view.step === 'solved');
 </script>
 
 <div class="wrap">
-	<h1 style="color: {view.solved ? (game.team(view.winner)?.color ?? 'inherit') : 'inherit'}">
-		{view.solved ? view.name : 'Wer steckt dahinter?'}
-	</h1>
-	<div class="picture"><Photo {ctx} tiles={view.tiles} /></div>
-	<div class="info">
-		{#if view.answering}
+	<div class="picture">
+		{#key view.number}<Photo {ctx} tiles={view.tiles} whole={solved} />{/key}
+	</div>
+	<!-- Nur eine Zeile, damit das Gesicht so gross wie möglich ist. -->
+	<div class="line">
+		{#if solved}
+			<h1 class="pop" style="color: {game.team(view.winner)?.color ?? '#fcd34d'}">{view.name}</h1>
+			<span class="pop">
+				{view.right === null ? 'Niemand hat es erkannt' : view.right ? 'Richtig!' : 'Falsch!'}
+				{view.winner ? `Punkt für ${game.label(view.winner)}` : ''}
+			</span>
+		{:else if view.answering}
 			<Buzzed name={game.name(view.answering)} color={game.color(view.answering)} />
-		{:else if view.solved}
-			{view.winner ? `Punkt für ${game.label(view.winner)}` : 'Kein Punkt'}
-		{:else if view.running}
-			<span class="muted">{view.tiles.length} von 16 Feldern offen</span>
+		{:else}
+			<h1>Wer steckt dahinter?</h1>
 		{/if}
 	</div>
 </div>
@@ -29,27 +34,38 @@
 <style>
 	.wrap {
 		display: grid;
-		grid-template-rows: auto minmax(0, 1fr) 4rem;
-		gap: 0.6rem;
+		grid-template-rows: minmax(0, 1fr) 3.6rem;
+		gap: 0.5rem;
+		/* Oben sitzt der Gamemaster, links und rechts die Kandidaten. Am Pult fehlt beides. */
+		padding: calc(var(--gm, 0px) + 0.8rem) var(--side, 0px) 0;
 		width: 100%;
 		height: 100%;
-		text-align: center;
-	}
-	h1 {
-		margin: 0;
-		font: 400 clamp(1.5rem, 6cqh, 3.4rem) / 1.15 var(--font-show);
 	}
 	.picture {
 		display: grid;
 		place-items: center;
 		min-height: 0;
 	}
-	.info {
-		display: grid;
-		place-items: center;
+	.line {
+		--buzzed: 1.7rem;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.3rem 1.4rem;
 		font-size: 1.3rem;
+		white-space: nowrap;
 	}
-	.muted {
-		color: var(--muted);
+	h1 {
+		margin: 0;
+		font: 400 clamp(1.5rem, 6cqh, 3rem) / 1.15 var(--font-show);
+	}
+	.pop {
+		animation: pop 0.45s cubic-bezier(0.2, 1.6, 0.4, 1);
+	}
+	@keyframes pop {
+		from {
+			opacity: 0;
+			transform: scale(0.7);
+		}
 	}
 </style>

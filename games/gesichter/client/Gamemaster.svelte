@@ -12,27 +12,29 @@
 </script>
 
 <Desk
-	title={view.answering
-		? `${game.name(view.answering)} antwortet`
-		: view.running
-			? 'Das Foto deckt sich auf'
-			: 'Bereit für das nächste Gesicht'}
-	note={view.answering
-		? 'Die Spieler sehen das ganze Bild erst mit deinem Entscheid.'
+	title={{
+		waiting: 'Bereit für das erste Gesicht',
+		open: 'Das Foto deckt sich auf',
+		buzzed: `${game.name(view.answering)} antwortet`,
+		rush: 'Der Rest dreht sich um …',
+		solved: 'Bereit für das nächste Gesicht',
+	}[view.step]}
+	note={view.step === 'buzzed'
+		? 'Trag ein, ob die Antwort stimmt. Danach deckt sich der Rest schnell auf.'
 		: `Noch ${view.left} Gesichter, gespielt wird bis ${view.toWin}`}
 >
 	<div class="row">
-		<div class="small"><Photo {ctx} tiles={view.tiles} /></div>
+		<div class="small"><Photo {ctx} tiles={view.tiles} whole={view.step === 'solved'} /></div>
 		{#if view.name}<p>Lösung: <b>{view.name}</b></p>{/if}
 	</div>
 	{#snippet actions()}
-		{#if view.answering}
-			<Button kind="good" onclick={() => ctx.send('JUDGE', true)}>Bestätigen</Button>
-			<Button kind="bad" onclick={() => ctx.send('JUDGE', false)}>Ablehnen</Button>
-		{:else if view.running}
+		{#if view.step === 'buzzed'}
+			<Button kind="good" onclick={() => ctx.send('JUDGE', true)}>Richtig</Button>
+			<Button kind="bad" onclick={() => ctx.send('JUDGE', false)}>Falsch</Button>
+		{:else if view.step === 'open'}
 			<Button onclick={() => ctx.send('SKIP')}>Auflösen</Button>
 		{:else}
-			<Button kind="main" onclick={() => ctx.send('NEXT')}>
+			<Button kind="main" disabled={view.step === 'rush'} onclick={() => ctx.send('NEXT')}>
 				{view.left ? 'Nächstes Gesicht' : 'Spiel beenden, keine Gesichter mehr'}
 			</Button>
 		{/if}

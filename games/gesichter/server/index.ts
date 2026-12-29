@@ -1,7 +1,19 @@
 import { randomInt } from 'node:crypto';
 import type { PlayerId, ServerGame, TeamId } from 'gameshow-sdk';
-import { bool, int, list, object, orNone, player, team, text, value } from 'gameshow-sdk/values';
+import {
+	bool,
+	choice,
+	int,
+	list,
+	object,
+	orNone,
+	player,
+	team,
+	text,
+	value,
+} from 'gameshow-sdk/values';
 import { z } from 'zod';
+import { award } from '../../shared/award';
 import faces from './faces.json';
 
 interface Face {
@@ -18,22 +30,25 @@ export interface Tile {
 	at: number;
 	url: string;
 }
+export type Step = 'waiting' | 'open' | 'buzzed' | 'rush' | 'solved';
 export interface View {
 	number: number;
+	step: Step;
 	tiles: Tile[];
 	answering: PlayerId | null;
 	/** Vor der Auflösung nur beim Gamemaster. */
 	name: string | null;
-	running: boolean;
-	solved: boolean;
+	/** Das Urteil des Gamemasters, bis zur Auflösung kennt nur er es. */
+	right: boolean | null;
 	winner: TeamId | null;
 	toWin: number;
 	left: number;
 }
 
-/** Schnelldurchlauf nach dem Buzz: gut eine Sekunde für alles. */
-const RUSH_MS = 80;
-const LAST_CHANCE_MS = 10_000;
+/** Nach dem Urteil drehen sich die restlichen Felder in diesem Tempo um. */
+const RUSH_MS = 90;
+/** Das ganze Bild steht kurz da, bevor Ton und Punkt kommen. */
+const PAUSE_MS = 800;
 
 export default {
 	apiVersion: 1,
@@ -52,7 +67,7 @@ export default {
 		{ key: 'toWin', label: 'Punkte zum Sieg', type: 'number', default: 5, min: 1, max: 20 },
 		{
 			key: 'wrongGivesPoint',
-			label: 'Bei «Ablehnen» punktet die Gegenseite',
+			label: 'Bei «Falsch» punktet die Gegenseite',
 			type: 'boolean',
 			default: true,
 		},
@@ -80,38 +95,34 @@ export default {
 		let face: Face | undefined;
 		let tiles: Tile[] = [];
 		let hidden: Tile[] = [];
-		let forPlayers: Tile[] = [];
-		let forStage: Tile[] = [];
+		let open: Tile[] = [];
 		let answering: PlayerId | null = null;
-		let running = false;
+		let step: Step = 'waiting';
+		let right: boolean | null = null;
 		let winner: TeamId | null = null;
 		let stop = () => {};
 
 		const cut = (photo: string[]) => photo.map((path, at) => ({ at, url: ctx.secretAsset(path) }));
-		/** Baut die offenen Felder neu auf. Was die Bühne nicht zeigt, ist noch verdeckt. */
-		function show(players: boolean[], stage: boolean[]) {
-			forPlayers = tiles.filter(({ at }) => players[at]);
-			forStage = tiles.filter(({ at }) => stage[at]);
-			hidden = tiles.filter(({ at }) => !stage[at]);
+		function show(visible: boolean[]) {
+			open = tiles.filter(({ at }) => visible[at]);
+			hidden = tiles.filter(({ at }) => !visible[at]);
 		}
-		const visible = (list: Tile[]) => tiles.map((tile) => list.some(({ at }) => at === tile.at));
+		const visible = () => tiles.map((tile) => open.some(({ at }) => at === tile.at));
 
-		const draw = () => hidden.splice(randomInt(hidden.length), 1)[0];
+		/** Dreht ein zufälliges Feld um. `false`, wenn alle offen sind. */
+		function turn(): boolean {
+			const [tile] = hidden.length ? hidden.splice(randomInt(hidden.length), 1) : [];
+			if (!tile) return false;
+			open.push(tile);
+			ctx.sound('flip');
+			return true;
+		}
 
-		function step() {
-			if (hidden.length === 0) return end(null);
-			const tile = draw();
-			forPlayers.push(tile);
-			forStage.push(tile);
+		/** Ist das ganze Bild offen, wartet es auf einen Buzz oder den Gamemaster. */
+		function proceed() {
+			if (!turn()) return;
 			ctx.buzzer.revealed();
-			stop = ctx.clock.after(hidden.length ? settings.stepSeconds * 1000 : LAST_CHANCE_MS, step);
-		}
-
-		/** Bühne und Gamemaster sehen den Rest sofort, die Spieler erst mit dem Entscheid. */
-		function rush() {
-			if (hidden.length === 0) return;
-			forStage.push(draw());
-			stop = ctx.clock.after(RUSH_MS, rush);
+			stop = ctx.clock.after(settings.stepSeconds * 1000, proceed);
 		}
 
 		function next() {
@@ -121,58 +132,62 @@ export default {
 			number += 1;
 			tiles = cut(face.photo);
 			hidden = [...tiles];
-			forPlayers = [];
-			forStage = [];
+			open = [];
 			answering = null;
+			right = null;
 			winner = null;
-			running = true;
+			step = 'open';
+			ctx.sound('question');
 			ctx.round.open({ mute: 'opponents' });
 			ctx.buzzer.open((player) => {
 				stop();
 				answering = player;
-				rush();
+				step = 'buzzed';
 			});
-			stop = ctx.clock.after(1_000, step);
+			stop = ctx.clock.after(1_000, proceed);
 		}
 
-		function end(team: TeamId | null, correct: PlayerId[] = []) {
+		/** Der Rest dreht sich schnell um, erst danach ist klar, ob es gestimmt hat. */
+		function judge(verdict: boolean | null) {
 			stop();
-			running = false;
-			answering = null;
+			right = verdict;
+			step = 'rush';
+			ctx.round.close(verdict && answering ? [answering] : []);
+			rush();
+		}
+		function rush() {
+			if (turn()) stop = ctx.clock.after(RUSH_MS, rush);
+			else stop = ctx.clock.after(PAUSE_MS, solve);
+		}
+		function solve() {
+			step = 'solved';
 			ctx.buzzer.close();
-			forStage = [...forStage, ...hidden.splice(0)];
-			forPlayers = forStage;
-			winner = team;
-			ctx.round.close(correct);
-			if (!team) return;
-			ctx.teams.addPoints(team, 1);
-			if (ctx.teams.points(team) >= settings.toWin) ctx.finish(team);
+			if (answering && right !== null) winner = award(ctx, answering, right, settings);
+			else ctx.sound('reveal');
 		}
 
 		return {
 			onMessage(type, payload) {
-				if (type === 'NEXT' && !running) next();
-				if (type === 'SKIP' && running) end(null);
-				if (type === 'JUDGE' && answering) {
-					const player = answering;
-					const team = ctx.teams.of(player).id;
-					ctx.sound(payload ? 'right' : 'wrong');
-					if (payload) end(team, [player]);
-					else end(settings.wrongGivesPoint ? ctx.teams.other(team).id : null);
-				}
+				if (type === 'NEXT' && (step === 'waiting' || step === 'solved')) next();
+				if (type === 'SKIP' && step === 'open') judge(null);
+				if (type === 'JUDGE' && step === 'buzzed') judge(payload as boolean);
 			},
 			repeat: next,
-			view: (viewer): View => ({
-				number,
-				tiles: viewer.role === 'player' ? forPlayers : forStage,
-				answering,
-				name: face && (!running || viewer.role === 'gamemaster') ? face.name : null,
-				running,
-				solved: !!face && !running,
-				winner,
-				toWin: settings.toWin,
-				left: ctx.remaining('faces'),
-			}),
+			// Bühne, Spieler und Gamemaster sehen immer dieselben Felder.
+			view: ({ role }): View => {
+				const knows = step === 'solved' || role === 'gamemaster';
+				return {
+					number,
+					step,
+					tiles: open,
+					answering,
+					name: face && knows ? face.name : null,
+					right: knows ? right : null,
+					winner,
+					toWin: settings.toWin,
+					left: ctx.remaining('faces'),
+				};
+			},
 			save: () => ({ number }),
 			values: () => {
 				const fields = tiles.map((_, at) => `Feld ${at + 1}`);
@@ -193,12 +208,12 @@ export default {
 						),
 						() => face ?? null,
 						(next) => {
-							const [players, stage] = [visible(forPlayers), visible(forStage)];
+							const before = visible();
 							const same = JSON.stringify(next?.photo) === JSON.stringify(face?.photo);
 							face = next ?? undefined;
 							if (same) return;
 							tiles = cut(face?.photo ?? []);
-							show(players, stage);
+							show(before);
 						},
 					),
 					number: value(
@@ -207,29 +222,30 @@ export default {
 						() => number,
 						(next) => (number = next),
 					),
-					forPlayers: value(
-						'Offen bei den Spielern',
-						list(bool, fields),
-						() => visible(forPlayers),
-						(next) => show(next, visible(forStage)),
-					),
-					forStage: value(
-						'Offen auf der Bühne',
-						list(bool, fields),
-						() => visible(forStage),
-						(next) => show(visible(forPlayers), next),
-					),
+					open: value('Offene Felder', list(bool, fields), visible, show),
 					answering: value(
 						'Antwortet gerade',
 						orNone(player),
 						() => answering,
 						(next) => (answering = next),
 					),
-					running: value(
-						'Es wird geraten',
-						bool,
-						() => running,
-						(next) => (running = next),
+					step: value(
+						'Abschnitt',
+						choice({
+							waiting: 'noch kein Gesicht',
+							open: 'es wird geraten',
+							buzzed: 'jemand antwortet',
+							rush: 'die Felder drehen sich um',
+							solved: 'aufgelöst',
+						}),
+						() => step,
+						(next: Step) => (step = next),
+					),
+					right: value(
+						'Antwort war richtig',
+						orNone(bool),
+						() => right,
+						(next) => (right = next),
 					),
 					winner: value(
 						'Punkt für',
