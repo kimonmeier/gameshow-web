@@ -1,4 +1,4 @@
-import type { PlayerId, Team, TeamId, GameInfo } from 'gameshow-sdk';
+import type { GameInfo, GameSound, PlayerId, Team, TeamId } from 'gameshow-sdk';
 import type { Field } from 'gameshow-sdk/settings';
 import type { Shape } from 'gameshow-sdk/values';
 import { z } from 'zod';
@@ -56,7 +56,7 @@ export interface Signal {
 }
 
 export type Phase = 'lobby' | 'pause' | 'rules' | 'game' | 'result' | 'scores' | 'winner';
-export type SoundName = 'buzz' | 'right' | 'wrong' | 'reveal' | 'tick' | 'last' | 'next' | 'win';
+export type SoundName = GameSound | 'buzz' | 'tick' | 'last' | 'next' | 'win' | 'point' | 'screen';
 
 export interface PersonView {
 	id: PlayerId;
@@ -140,6 +140,8 @@ export interface DeskView {
 	stageKey: string;
 	games: GameSummary[];
 	rulesText: string | null;
+	/** Was Bühne und Spieler vom Spiel sehen, ohne Lösungen. */
+	picture: unknown;
 	/** Pro Person: Spiel geladen, Leitung, Fairplay. */
 	status: Record<
 		PlayerId,

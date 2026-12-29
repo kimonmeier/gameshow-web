@@ -822,11 +822,13 @@ export class Show {
 					`${action.delta > 0 ? '+' : ''}${action.delta} von Hand für ${this.label(team)}`,
 				);
 				team[key] = Math.max(team[key] + action.delta, 0);
+				if (action.delta > 0) this.hooks.sound('point');
 				break;
 			}
 			case 'showCamera': {
 				const people = action.player ? [this.person(action.player)] : [...this.people.values()];
 				people.forEach((person) => (person.cameraShown = action.on));
+				if (action.on) this.hooks.sound('screen');
 				break;
 			}
 			case 'allowStream':
@@ -875,6 +877,7 @@ export class Show {
 				}
 				this.phase = action.phase;
 				this.prepared = null;
+				this.hooks.sound(action.phase === 'winner' ? 'win' : 'screen');
 				break;
 			case 'prepare':
 				this.prepare(action.game);
@@ -1088,12 +1091,13 @@ export class Show {
 		const person = me ? this.people.get(me) : undefined;
 		const shown = run?.game ?? (this.prepared ? this.library.get(this.prepared) : undefined);
 		const roundOpen = !!round && round.closedAt === null;
-		const viewer: Viewer | null =
-			role === 'player'
-				? person?.team
+		// Wer auf der Bank sitzt, sieht dasselbe Bild wie das Publikum.
+		const viewer: Viewer =
+			role !== 'player'
+				? { role }
+				: person?.team
 					? { role, id: person.id, team: person.team }
-					: null
-				: { role };
+					: { role: 'stage' };
 
 		return {
 			role,
@@ -1150,7 +1154,7 @@ export class Show {
 						name: shown.package.manifest.name,
 						over: run?.over ?? null,
 						goal: Number(run?.settings.toWin) || null,
-						view: run && viewer ? this.gameView(run, viewer) : null,
+						view: run ? this.gameView(run, viewer) : null,
 					}
 				: null,
 			result: this.result,
@@ -1180,6 +1184,7 @@ export class Show {
 			stageKey: this.stageKey,
 			games: this.library.list(),
 			rulesText: rules && rulesText(rules.text, this.teamPlay, rules.settings),
+			picture: this.run ? this.gameView(this.run, { role: 'stage' }) : null,
 			status: Object.fromEntries(
 				[...this.people.values()].map((person) => [
 					person.id,

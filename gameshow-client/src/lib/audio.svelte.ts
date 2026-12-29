@@ -1,13 +1,22 @@
 import type { SoundName } from 'gameshow-lib/protocol';
 import { Howl } from 'howler';
 import { recall, remember } from './memory';
+import letter from './toene/buchstabe.wav';
 import buzz from './toene/buzzer.mp3';
 import wrong from './toene/falsch.mp3';
+import lock from './toene/festlegen.wav';
+import question from './toene/frage.wav';
+import flip from './toene/karte.wav';
 import last from './toene/letzte-sekunde.wav';
+import place from './toene/legen.wav';
 import next from './toene/naechstes-spiel.mp3';
+import point from './toene/punkt.wav';
 import right from './toene/richtig.mp3';
 import tick from './toene/sekunde.wav';
 import win from './toene/sieg.mp3';
+import suspense from './toene/spannung.wav';
+import screen from './toene/szene.wav';
+import reveal from './toene/zeigen.wav';
 
 const FILES: Record<SoundName, string> = {
 	buzz,
@@ -17,7 +26,15 @@ const FILES: Record<SoundName, string> = {
 	right,
 	tick,
 	win,
-	reveal: tick,
+	reveal,
+	question,
+	letter,
+	flip,
+	place,
+	lock,
+	suspense,
+	point,
+	screen,
 };
 const MUSIC = Object.values(
 	import.meta.glob<string>('./toene/musik-*.mp3', { eager: true, import: 'default' }),

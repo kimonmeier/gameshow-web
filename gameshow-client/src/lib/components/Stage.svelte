@@ -6,13 +6,32 @@
 	import GamemasterCamera from './GamemasterCamera.svelte';
 	import ShowScreen from './ShowScreen.svelte';
 	import TeamBox from './TeamBox.svelte';
+	import Verdict from './Verdict.svelte';
 
 	/**
 	 * Aufteilung für Bühne und Spieler. Der Gamemaster sitzt immer oben in der Mitte,
 	 * nie zwischen den Teams. Regeln und Pause zeigen ihn an derselben Stelle gross.
 	 */
 	let { view, extra }: { view: ShowView; extra?: Snippet } = $props();
-	const large = $derived(['rules', 'lobby', 'pause'].includes(view.phase));
+	const phase = $derived(view.phase);
+
+	/** So lange wie der Ton «nächstes Spiel». Danach erscheinen die Regeln. */
+	const TITLE_MS = 8_800;
+	let before: ShowView['phase'] | undefined;
+	let title = $state(false);
+	// Nur beim Wechsel zu den Regeln, nicht wenn sich jemand erst danach verbindet.
+	$effect.pre(() => {
+		const announce = phase === 'rules' && before !== undefined;
+		before = phase;
+		title = announce;
+		if (!announce) return;
+		const timer = setTimeout(() => (title = false), TITLE_MS);
+		return () => clearTimeout(timer);
+	});
+	/** Wie gross der Gamemaster im Bild ist. */
+	const size = $derived(
+		phase === 'lobby' || phase === 'pause' ? 'huge' : phase === 'rules' && !title ? 'large' : '',
+	);
 	/** Eine Person füllt kein Feld für zwei, sonst bliebe von ihr nur ein Streifen. */
 	const single = $derived(view.teams.every((team) => team.members.length < 2));
 	/** Manche Spiele nutzen die Höhe bis unten, zwischen den Kandidaten hindurch. */
@@ -21,17 +40,19 @@
 </script>
 
 <div
-	class={['stage', single && 'single', large && 'large', tall && 'tall']}
+	class={['stage', single && 'single', size, tall && 'tall']}
 	style="--a: {view.teams[0].color}; --b: {view.teams[1].color}"
 >
-	{#if !large}<div class="gm"><GamemasterCamera {view} /></div>{/if}
-	<main><ShowScreen {view} /></main>
+	<!-- Immer dasselbe Element: Nur so lädt die Kamera beim Wechsel der Szene nicht neu. -->
+	<div class="gm"><GamemasterCamera {view} /></div>
+	<main><ShowScreen {view} {title} /></main>
 	{#if clock}<div class="clock"><Countdown {view} sound /></div>{/if}
 	<footer>
 		<div class="one"><TeamBox {view} team={view.teams[0]} /></div>
 		<div class="extra">{@render extra?.()}</div>
 		<div class="two"><TeamBox {view} team={view.teams[1]} right /></div>
 	</footer>
+	<Verdict />
 </div>
 
 <style>
@@ -49,6 +70,7 @@
 		height: 100vh;
 		overflow: hidden;
 		padding: 1.2rem;
+		transition: grid-template-rows 0.7s cubic-bezier(0.3, 1, 0.3, 1);
 		background:
 			radial-gradient(
 				ellipse 45% 80% at 0% 60%,
@@ -70,8 +92,12 @@
 		top: 1.2rem;
 		right: 1.4rem;
 	}
+	/* Darunter bleibt Platz für «Spiel 1» und den Namen. */
 	.large {
-		grid-template-rows: minmax(0, 1fr) var(--corner);
+		--gm: min(100vh - var(--corner) - 13rem, 92vw * 9 / 16);
+	}
+	.huge {
+		--gm: min(35vw, 78vh - 11rem);
 	}
 	.gm {
 		justify-self: center;
