@@ -818,11 +818,13 @@ export class Show {
 					`${action.delta > 0 ? '+' : ''}${action.delta} von Hand für ${this.label(team)}`,
 				);
 				team[key] = Math.max(team[key] + action.delta, 0);
+				if (action.delta > 0) this.hooks.sound('point');
 				break;
 			}
 			case 'showCamera': {
 				const people = action.player ? [this.person(action.player)] : [...this.people.values()];
 				people.forEach((person) => (person.cameraShown = action.on));
+				if (action.on) this.hooks.sound('screen');
 				break;
 			}
 			case 'undo': {
@@ -868,6 +870,7 @@ export class Show {
 				}
 				this.phase = action.phase;
 				this.prepared = null;
+				this.hooks.sound(action.phase === 'winner' ? 'win' : 'screen');
 				break;
 			case 'prepare':
 				this.prepare(action.game);
