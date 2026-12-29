@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { ShowView } from 'gameshow-lib/protocol';
 	import GameHost from '../components/GameHost.svelte';
+	import Verdict from '../components/Verdict.svelte';
 	import { labelOf } from '../people';
 	import { session } from '../session.svelte';
 	import { act } from './act.svelte';
@@ -77,7 +78,7 @@
 		</div>
 		<section class="preview" aria-label="Vorschau">
 			<p class="muted">Vorschau mit deinen Lösungen. So sieht es nur bei dir aus.</p>
-			<div><GameHost {view} /></div>
+			<div><GameHost {view} /><Verdict /></div>
 		</section>
 	{:else if view.phase === 'rules' && view.game}
 		<section class="panel">
@@ -293,6 +294,8 @@
 		font-size: 0.9rem;
 	}
 	.preview div {
+		position: relative;
+		overflow: hidden;
 		height: 24rem;
 		padding: 1rem;
 		border: 1px dashed var(--line);
