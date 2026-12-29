@@ -8,8 +8,8 @@ export interface DesktopBridge {
 	startCamera(url: string): void;
 	stopCamera(): void;
 	onCamera(listener: (status: CameraStatus) => void): () => void;
-	/** Verdeckte Runde: Fenster schützen, bei „streng“ im Vollbild. */
-	guard(open: boolean, fullscreen: boolean): void;
+	/** Verdeckte Runde: Fenster schützen, bei „streng“ im Vollbild. Mit Erlaubnis bleibt es im Stream sichtbar. */
+	guard(open: boolean, fullscreen: boolean, mayStream: boolean): void;
 	onAway(listener: (away: boolean) => void): () => void;
 	/** Während einer Show sucht die App keine Updates. */
 	setLive(live: boolean): void;

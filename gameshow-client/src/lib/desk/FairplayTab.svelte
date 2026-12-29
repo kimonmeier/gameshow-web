@@ -45,6 +45,27 @@
 
 	{#if view.fairplay !== 'relaxed'}
 		<section class="panel">
+			<h2>Discord-Stream</h2>
+			<p class="muted">
+				In verdeckten Runden bleibt das Spielfenster für jede Aufnahme unsichtbar. Wem du es
+				erlaubst, der kann es in Discord streamen. Wer den Stream schaut, sieht dann auch die
+				Eingaben dieser Person.
+			</p>
+			{#each seated as person (person.id)}
+				<label class="stream">
+					<input
+						type="checkbox"
+						checked={person.mayStream}
+						onchange={(e) =>
+							act({ do: 'allowStream', player: person.id, on: e.currentTarget.checked })}
+					/>
+					<b>{person.name}</b> darf den Bildschirm streamen
+				</label>
+			{:else}
+				<p class="muted">Noch niemand sitzt in einem Team.</p>
+			{/each}
+		</section>
+		<section class="panel">
 			<div class="row">
 				<h2>Diese Runde</h2>
 				{#if desk.canRepeat}
@@ -116,6 +137,11 @@
 	.levels .chosen {
 		border-color: var(--violet);
 		background: #a855f722;
+	}
+	.stream {
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
 	}
 	.lights {
 		display: grid;

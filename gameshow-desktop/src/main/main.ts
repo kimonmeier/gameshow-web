@@ -122,7 +122,9 @@ function start(): void {
 	handle('load-game', (server: string, hash: string) => cache.load(server, hash));
 	on('camera-start', (url: string) => openCamera(url, (status) => send('camera', status)));
 	on('camera-stop', closeCamera);
-	on('guard', (open: boolean, fullscreen: boolean) => guard(open, fullscreen));
+	on('guard', (open: boolean, fullscreen: boolean, mayStream: boolean) =>
+		guard(open, fullscreen, mayStream),
+	);
 	on('live', (next: boolean) => (live = next));
 	handle('update-now', updater.now);
 	on('update-install', updater.install);

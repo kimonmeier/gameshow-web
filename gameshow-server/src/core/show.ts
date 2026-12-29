@@ -50,6 +50,7 @@ interface PersonState {
 	connected: boolean;
 	cameraStatus: CameraStatus;
 	cameraShown: boolean;
+	mayStream: boolean;
 	cameraOffSince: number | null;
 	awaySince: number | null;
 	ready: string[];
@@ -192,6 +193,7 @@ export class Show {
 			connected: true,
 			cameraStatus: 'none',
 			cameraShown: false,
+			mayStream: false,
 			cameraOffSince: null,
 			awaySince: null,
 			ready: [],
@@ -829,6 +831,9 @@ export class Show {
 				if (action.on) this.hooks.sound('screen');
 				break;
 			}
+			case 'allowStream':
+				this.person(action.player).mayStream = action.on;
+				break;
 			case 'undo': {
 				const entry = this.journal.pop();
 				if (!entry) throw new Refused('Es gibt nichts zurückzunehmen.');
@@ -1115,6 +1120,7 @@ export class Show {
 				camera: entry.camera,
 				cameraStatus: entry.cameraStatus,
 				cameraShown: entry.cameraShown,
+				mayStream: entry.mayStream,
 			})),
 			gamemaster: this.gamemaster,
 			twitch: this.twitch,
@@ -1217,7 +1223,7 @@ export class Show {
 		return {
 			version: 1,
 			people: [...this.people.values()].map(
-				({ id, name, token, team, camera, roomCamera, cameraShown }) => ({
+				({ id, name, token, team, camera, roomCamera, cameraShown, mayStream }) => ({
 					id,
 					name,
 					token,
@@ -1225,6 +1231,7 @@ export class Show {
 					camera,
 					roomCamera,
 					cameraShown,
+					mayStream,
 				}),
 			),
 			teams: this.teams,
@@ -1263,6 +1270,7 @@ export class Show {
 				...person,
 				// Ein Stand aus einer älteren Version kennt das noch nicht.
 				cameraShown: person.cameraShown ?? saved.started,
+				mayStream: person.mayStream ?? false,
 				connected: false,
 				cameraStatus: 'none',
 				cameraOffSince: null,
