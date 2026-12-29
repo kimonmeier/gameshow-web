@@ -7,6 +7,7 @@
 
 	let { ctx }: { ctx: ClientContext<View> } = $props();
 	const game = useGame(() => ctx);
+	const open = $derived(game.view.cards.filter((card) => card.open).length);
 	const found = $derived(game.view.cards.filter((card) => card.owner).length / 2);
 </script>
 
@@ -23,7 +24,14 @@
 		{#if game.view.finished && game.view.roundsLeft > 0}
 			<Button kind="main" onclick={() => ctx.send('NEXT_ROUND')}>Nächste Runde austeilen</Button>
 		{:else}
-			<p>Das Spiel läuft von selbst. Achte darauf, dass niemand redet oder mitschreibt.</p>
+			<Button kind="main" disabled={open < 2 || !!game.view.last} onclick={() => ctx.send('CHECK')}>
+				Auswerten
+			</Button>
+			<p>
+				{open < 2
+					? 'Sobald zwei Karten offen sind, löst du auf. Achte darauf, dass niemand redet.'
+					: ''}
+			</p>
 		{/if}
 	{/snippet}
 </Desk>
