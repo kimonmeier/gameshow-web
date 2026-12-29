@@ -35,13 +35,13 @@
 
 <style>
 	.line {
-		--buzzed: clamp(0.8rem, 2.6cqi, 1.7rem);
+		--buzzed: calc(var(--u, 0.65rem) * 2.6);
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		gap: 0.8rem;
-		height: 3.4rem;
-		font-size: clamp(0.8rem, 2.4cqi, 1.6rem);
+		height: calc(var(--u, 0.65rem) * 5.4);
+		font-size: calc(var(--u, 0.65rem) * 2.4);
 		white-space: nowrap;
 	}
 	.result {
