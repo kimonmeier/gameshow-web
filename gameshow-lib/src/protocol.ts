@@ -138,6 +138,8 @@ export interface DeskView {
 	stageKey: string;
 	games: GameSummary[];
 	rulesText: string | null;
+	/** Was Bühne und Spieler vom Spiel sehen, ohne Lösungen. */
+	picture: unknown;
 	/** Pro Person: Spiel geladen, Leitung, Fairplay. */
 	status: Record<
 		PlayerId,

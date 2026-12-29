@@ -49,7 +49,7 @@ export interface View {
 	shown: TeamId[];
 	markers: { player: PlayerId; at: Location }[];
 	locked: PlayerId[];
-	/** Mitte des eigenen Teams, bis die Distanzen zu sehen sind. */
+	/** Mitte des eigenen Teams, solange es sucht. */
 	middle: Location | null;
 	/** Vor der Auflösung nur beim Gamemaster. */
 	answer: Location | null;
@@ -152,6 +152,7 @@ export default {
 			results = null;
 			winner = null;
 			step = 'search';
+			ctx.sound('question');
 			ctx.round.open({ mute: 'opponents' });
 			stopClock = ctx.clock.countdown(settings.seconds * 1000, close);
 		}
@@ -226,6 +227,7 @@ export default {
 				if (type === 'PLACE') markers.set(player, payload as Location);
 				if (type === 'LOCK' && markers.has(player)) {
 					locked.add(player);
+					ctx.sound('lock');
 					// Auf Ausgefallene wartet niemand.
 					if (ctx.players.all().every((p) => !p.connected || locked.has(p.id))) close();
 				}
@@ -240,7 +242,8 @@ export default {
 				next();
 			},
 			view(viewer): View {
-				const team = viewer.role === 'player' ? viewer.team : null;
+				// Seine eigenen Marker sieht ein Team beim Setzen, danach sehen alle dasselbe.
+				const team = viewer.role === 'player' && step === 'search' ? viewer.team : null;
 				const master = viewer.role === 'gamemaster';
 				const all = [...markers].map(([player, at]) => ({ player, at }));
 				const solved = step === 'answer' || step === 'distances';
@@ -250,19 +253,14 @@ export default {
 					number,
 					step,
 					shown: [...shown],
-					// Das eigene Team sieht seine Marker immer, alle anderen erst auf Knopfdruck.
 					markers: all.filter(({ player }) => {
 						const owner = ctx.teams.of(player).id;
 						return master || owner === team || shown.has(owner);
 					}),
 					locked: [...locked],
-					middle:
-						step !== 'distances' && own.length > 1 && settings.rating === 'middle'
-							? middle(own)
-							: null,
+					middle: own.length > 1 && settings.rating === 'middle' ? middle(own) : null,
 					answer: place && (solved || master) ? place.location : null,
-					results:
-						results ?? (master && place && (step === 'closed' || solved) ? rateAll() : null),
+					results: results ?? (master && place && (step === 'closed' || solved) ? rateAll() : null),
 					winner,
 					toWin: settings.toWin,
 					left: ctx.remaining('places'),

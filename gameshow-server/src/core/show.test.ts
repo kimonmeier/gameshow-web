@@ -299,6 +299,18 @@ describe('Plätze', () => {
 	});
 });
 
+describe('ein Bild für alle', () => {
+	it('zeigt der Bank und der Vorschau am Pult das Bild der Bühne', () => {
+		const table = start();
+		const guest = table.show.join('Gast');
+		expect(guest.team).toBeNull();
+		table.send(table.a, 'SAY', 'Hallo');
+		expect(table.player(guest.id)).toEqual(table.stage());
+		expect(table.full('gamemaster').desk!.picture).toEqual(table.stage());
+		expect(table.full('stage').desk).toBeUndefined();
+	});
+});
+
 describe('Fairplay', () => {
 	const lightOf = (table: ReturnType<typeof start>, id: any) =>
 		table.full('gamemaster').desk!.status[id as never] as any;
