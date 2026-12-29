@@ -15,6 +15,7 @@
 		open,
 		children,
 		extra,
+		verdicts,
 	}: {
 		ctx: ClientContext;
 		game: ReturnType<typeof useGame<QuizView>>;
@@ -27,6 +28,8 @@
 		children?: Snippet;
 		/** Weitere Knöpfe, solange geraten wird. */
 		extra?: Snippet;
+		/** Andere Urteile als Richtig und Falsch, nachdem jemand gebuzzert hat. */
+		verdicts?: Snippet;
 	} = $props();
 	const view = $derived(game.view);
 	const hidden = $derived(
@@ -64,8 +67,12 @@
 	{@render children?.()}
 	{#snippet actions()}
 		{#if view.step === 'buzzed'}
-			<Button kind="good" onclick={() => ctx.send('JUDGE', true)}>Richtig</Button>
-			<Button kind="bad" onclick={() => ctx.send('JUDGE', false)}>Falsch</Button>
+			{#if verdicts}
+				{@render verdicts()}
+			{:else}
+				<Button kind="good" onclick={() => ctx.send('JUDGE', true)}>Richtig</Button>
+				<Button kind="bad" onclick={() => ctx.send('JUDGE', false)}>Falsch</Button>
+			{/if}
 		{:else if view.step === 'open'}
 			{@render extra?.()}
 			<Button onclick={() => ctx.send('CLOSE')}>Zeit beenden</Button>
