@@ -17,7 +17,7 @@
 		"dev": "node scripts/dev.mjs",
 		"gsgame": "gsgame",
 		"build": "yarn workspace gameshow-games run build && yarn workspace gameshow-server run build && yarn workspace gameshow-client run build && yarn workspace gameshow-desktop run build",
-		"test": "yarn workspace gameshow-sdk run test && yarn workspace gameshow-server run test && yarn workspace gameshow-games run test && yarn workspace gameshow-client run test && yarn workspace gameshow-desktop run test",
+		"test": "node --test scripts/version.test.mjs && yarn workspace gameshow-sdk run test && yarn workspace gameshow-server run test && yarn workspace gameshow-games run test && yarn workspace gameshow-client run test && yarn workspace gameshow-desktop run test",
 		"check": "yarn workspaces run check"
 	}
 }

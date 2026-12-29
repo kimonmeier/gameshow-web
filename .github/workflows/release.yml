@@ -1,35 +1,99 @@
 name: Release
 
-# Ein Tag wie v1.0.0 oder v1.1.0-beta.1 baut Installer, Spiele und Server.
-# Das Ergebnis liegt als Entwurf unter Releases und geht erst nach dem Freigeben an die Apps.
-# Das Docker-Image des Servers ist dagegen sofort da: ghcr.io/<konto>/gameshow-server.
+# Ein Merge in «beta» veröffentlicht eine Beta, ein Merge von «beta» in «release» die fertige Version.
+# Die Commits seit der letzten fertigen Version bestimmen Version und Changelog (scripts/version.mjs).
+# Erst wenn App und Docker-Image fertig sind, geht der Release an die Apps.
 on:
   push:
-    tags: ['v*']
+    branches: [beta, release]
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency: release-${{ github.ref_name }}
 
 jobs:
+  pruefen:
+    uses: ./.github/workflows/ci.yml
+
+  version:
+    needs: pruefen
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      # Leer, wenn es nichts zu veröffentlichen gibt.
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Alle Commits und Tags, sonst fehlt der letzte Release.
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Version und Changelog bestimmen
+        id: version
+        run: node scripts/version.mjs ${{ github.ref_name == 'beta' && '--beta' || '' }}
+      - name: Commit und Tag pushen
+        if: steps.version.outputs.version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add CHANGELOG.md gameshow-desktop/package.json
+          git commit -m "chore(release): v$VERSION"
+          git tag "v$VERSION"
+          if [[ "$GITHUB_REF_NAME" == beta ]]; then
+            # Eine Beta lebt nur als Tag. So kommt sich der PR von beta in release nie in die Quere.
+            git push origin "refs/tags/v$VERSION"
+          else
+            # Beides oder nichts, auch wenn inzwischen jemand gepusht hat.
+            git push --atomic origin HEAD:refs/heads/release "refs/tags/v$VERSION"
+          fi
+
+  beta-nachziehen:
+    # Changelog und Version des Release kommen auch in den Branch beta.
+    needs: version
+    if: github.ref_name == 'release' && needs.version.outputs.version
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: beta
+          fetch-depth: 0
+      - env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git merge --no-edit "v$VERSION"
+          git push origin HEAD:refs/heads/beta
+
   windows:
+    needs: version
+    if: needs.version.outputs.version
     runs-on: windows-latest
+    permissions:
+      contents: write
     env:
       RELEASE: '1'
       GSGAME_KEY: ${{ secrets.GSGAME_KEY }}
       SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      TAG: v${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: v${{ needs.version.outputs.version }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: yarn
       - run: yarn install --frozen-lockfile
-      - name: Tag und Version vergleichen
-        shell: bash
-        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./gameshow-desktop/package.json').version")"
-      - run: yarn run check
-      - run: yarn test
       - run: yarn build
       - run: yarn workspace gameshow-desktop electron-builder --win --publish always
       - name: Spiele und Server anhängen
@@ -39,18 +103,27 @@ jobs:
           cp gameshow-server/dist/index.mjs paket/server.mjs
           cp .env.example paket/
           cp games/dist/*.gsgame paket/spiele/
-          7z a "gameshow-server-$GITHUB_REF_NAME.zip" ./paket/*
-          gh release upload "$GITHUB_REF_NAME" games/dist/*.gsgame "gameshow-server-$GITHUB_REF_NAME.zip" --clobber
+          7z a "gameshow-server-$TAG.zip" ./paket/*
+          gh release upload "$TAG" games/dist/*.gsgame "gameshow-server-$TAG.zip" --clobber
+      - name: Changelog in den Entwurf schreiben
+        shell: bash
+        run: |
+          node scripts/version.mjs --notes "${TAG#v}" > notizen.md
+          gh release edit "$TAG" --notes-file notizen.md
 
   docker:
     # Erst wenn Tests und App durch sind.
-    needs: windows
+    needs: [version, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: v${{ needs.version.outputs.version }}
       - name: Image bauen
         env:
           GSGAME_KEY: ${{ secrets.GSGAME_KEY }}
@@ -63,10 +136,24 @@ jobs:
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/gameshow-server"
-          tags=("${GITHUB_REF_NAME#v}")
-          # Eine Beta (v1.1.0-beta.1) wird nie zu «latest».
-          [[ "$GITHUB_REF_NAME" == *-* ]] || tags+=(latest)
-          for tag in "${tags[@]}"; do
+          # Eine Beta (1.1.0-beta.1) wird nie zu «latest».
+          [[ "$VERSION" == *-* ]] && channel=beta || channel=latest
+          for tag in "$VERSION" "$channel"; do
             docker tag gameshow-server "$image:$tag"
             docker push "$image:$tag"
           done
+
+  veroeffentlichen:
+    # Ab hier holen sich die Apps die neue Version.
+    needs: [version, docker]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.version.outputs.version }}
+    steps:
+      - run: |
+          [[ "$TAG" == *-* ]] && beta=true || beta=false
+          gh release edit "$TAG" --draft=false --prerelease=$beta

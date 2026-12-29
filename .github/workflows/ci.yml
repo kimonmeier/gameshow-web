@@ -1,9 +1,9 @@
 name: CI
 
 on:
-  push:
-    branches: [master, main]
   pull_request:
+  # Nach dem Merge in beta oder release prüft der Release damit.
+  workflow_call:
 
 jobs:
   pruefen:
