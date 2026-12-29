@@ -6,6 +6,7 @@
 	import GamemasterCamera from './GamemasterCamera.svelte';
 	import ShowScreen from './ShowScreen.svelte';
 	import TeamBox from './TeamBox.svelte';
+	import Verdict from './Verdict.svelte';
 
 	/**
 	 * Aufteilung für Bühne und Spieler. Der Gamemaster sitzt immer oben in der Mitte,
@@ -32,6 +33,7 @@
 		<div class="extra">{@render extra?.()}</div>
 		<div class="two"><TeamBox {view} team={view.teams[1]} right /></div>
 	</footer>
+	<Verdict />
 </div>
 
 <style>
