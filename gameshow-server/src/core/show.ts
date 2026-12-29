@@ -728,6 +728,7 @@ export class Show {
 		this.resetBuzzer();
 		this.turn.team = null;
 		this.stopTimers(run);
+		this.music = false;
 		run.over = { winner: winner === undefined ? leader : winner };
 	}
 
@@ -747,6 +748,7 @@ export class Show {
 		this.closeRound();
 		this.turn.team = null;
 		this.run = null;
+		this.music = false;
 		this.clock.resume();
 
 		try {
@@ -1007,6 +1009,7 @@ export class Show {
 		this.gameNumber += 1;
 		this.signals = [];
 		this.phase = 'game';
+		this.music = true;
 	}
 
 	private showResult(): void {
@@ -1044,6 +1047,7 @@ export class Show {
 		this.stopTimers(run);
 		run.over = null;
 		run.fault = null;
+		this.music = true;
 		this.clock.resume();
 		this.guarded(() => run.instance.repeat!());
 	}
@@ -1279,6 +1283,7 @@ export class Show {
 			if (!game) throw new Error('Paket nicht mehr installiert');
 			const { team } = turn;
 			this.createRun(game, run.saved ?? undefined, run.settings).over = run.over;
+			this.music = !run.over;
 			// Das Spiel darf den Zug beim Fortsetzen selbst setzen, sonst gilt der alte.
 			this.turn.team ??= run.over ? null : team;
 			this.clock.pause();

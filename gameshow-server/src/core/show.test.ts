@@ -268,6 +268,35 @@ describe('Spiel und Show', () => {
 	});
 });
 
+describe('Musik', () => {
+	const music = (table: ReturnType<typeof start>) => table.full('stage').music;
+
+	it('läuft mit dem Spiel an und hört mit ihm auf', () => {
+		const table = start();
+		expect(music(table)).toBe(true);
+		table.gm('END');
+		expect(music(table)).toBe(false);
+		table.show.desk({ do: 'showResult' });
+		table.show.desk({ do: 'prepare', game: 'spiel' });
+		expect(music(table)).toBe(false);
+		table.show.desk({ do: 'startGame', force: true });
+		expect(music(table)).toBe(true);
+		table.show.desk({ do: 'abortGame' });
+		expect(music(table)).toBe(false);
+	});
+
+	it('kommt nach einem Neustart und bei «Runde wiederholen» zurück', () => {
+		const table = start();
+		table.gm('NEXT');
+		table.restart();
+		expect(music(table)).toBe(true);
+		table.gm('NEXT');
+		table.gm('END');
+		table.show.desk({ do: 'repeatRound' });
+		expect(music(table)).toBe(true);
+	});
+});
+
 describe('Plätze', () => {
 	it('gibt einen Platz vor der Show nach zwei Minuten frei, während der Show nie', () => {
 		const table = start();
