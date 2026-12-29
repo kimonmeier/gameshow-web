@@ -99,8 +99,8 @@ describe('Kartenkunde', () => {
 			return [markers.length, !!answer, !!results];
 		};
 		expect(seen()).toEqual([0, false, false]);
-		// Der eigene Marker bleibt sichtbar, der des Gegners nicht.
-		expect(table.player(table.a).markers).toEqual([{ player: table.a, at: near }]);
+		// Nach dem Suchen sehen alle dasselbe, auch vom eigenen Marker.
+		expect(table.player(table.a)).toEqual(table.stage());
 		expect(table.master().results).toHaveLength(2);
 
 		table.gm('SHOW', table.cyan);

@@ -77,7 +77,7 @@
 			</button>
 		</div>
 		<section class="preview" aria-label="Vorschau">
-			<p class="muted">Vorschau mit deinen Lösungen. So sieht es nur bei dir aus.</p>
+			<p class="muted">Das sehen gerade alle, ohne Lösungen.</p>
 			<div><GameHost {view} /><Verdict /></div>
 		</section>
 	{:else if view.phase === 'rules' && view.game}
