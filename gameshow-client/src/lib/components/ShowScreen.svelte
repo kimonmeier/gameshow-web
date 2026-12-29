@@ -57,7 +57,7 @@
 {:else}
 	<div class="center">
 		<h1>{view.started ? 'Gleich geht es weiter' : 'Gleich geht es los'}</h1>
-		{#if view.twitch}
+		{#if view.role === 'stage' && view.twitch}
 			<iframe
 				title="Twitch-Chat"
 				src="https://www.giambaj.it/twitch/jchat/v2/?channel={encodeURIComponent(
