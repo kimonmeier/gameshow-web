@@ -177,6 +177,11 @@ export interface ServerGame<S = any> {
 	 * Rechnung, die nicht aufgeht. Solange ein Text zurückkommt, startet das Spiel nicht.
 	 */
 	check?(settings: S): string[];
+	/**
+	 * Testrunde vor dem Spiel, damit alle den Ablauf an einem Beispiel sehen. Ersetzt für
+	 * diese Runde Einstellungen, vor allem Listen. Nimm Beispiele, die im Spiel nicht vorkommen.
+	 */
+	practice?: Partial<S> & Record<string, unknown>;
 	messages: Record<string, MessageRule>;
 	create(ctx: GameContext, settings: S, saved?: any): GameInstance;
 }

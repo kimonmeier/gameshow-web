@@ -69,6 +69,7 @@ export default {
 			fields: [{ key: 'image', label: 'Bild', type: 'image' }],
 		},
 	],
+	practice: { rounds: 1, grid: '4x2', images: [] },
 	messages: {
 		FLIP: { from: 'control', schema: z.number().int().min(0).max(100) },
 		/** Wertet die zwei offenen Karten aus. */

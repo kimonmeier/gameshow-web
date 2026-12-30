@@ -1,0 +1,7 @@
+{
+	"id": "geschwaerzt",
+	"name": "Geschwärzt",
+	"version": "1.0.0",
+	"description": "Eine Seite schwärzt ein bis drei Wörter der Frage, die andere muss sie trotzdem beantworten.",
+	"apiVersion": 1
+}
