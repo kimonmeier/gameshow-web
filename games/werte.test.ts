@@ -1,20 +1,23 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import type { ServerGame } from 'gameshow-sdk';
+import { readSettings } from 'gameshow-sdk/settings';
 import { playtest } from 'gameshow-server/testing';
 import { describe, expect, it } from 'vitest';
 
 const root = import.meta.dirname;
 const folders = readdirSync(root).filter((name) => existsSync(`${root}/${name}/manifest.json`));
 
-async function start(folder: string, settings: Record<string, unknown> = {}) {
+async function start(folder: string, settings: Record<string, unknown> = {}, practice = false) {
 	const { default: game } = (await import(`${root}/${folder}/server/index.ts`)) as {
 		default: ServerGame;
 	};
-	const list = `${root}/${folder}/secret/laender.json`;
-	const files: Record<string, string> = existsSync(list)
-		? { 'laender.json': readFileSync(list, 'utf8') }
-		: {};
-	const table = playtest(game, { size: 2, settings, files });
+	const secret = `${root}/${folder}/secret`;
+	const files = Object.fromEntries(
+		(existsSync(secret) ? readdirSync(secret) : [])
+			.filter((name) => name.endsWith('.json'))
+			.map((name) => [name, readFileSync(`${secret}/${name}`, 'utf8')]),
+	);
+	const table = playtest(game, { size: 2, settings, files, practice });
 	table.gm('NEXT');
 	return table;
 }
@@ -55,15 +58,23 @@ describe.each(folders)('Werte von %s', (folder) => {
 	});
 });
 
-/** Was nur der eigenen Eingabe dient. Alles andere sehen Bühne und Spieler gleich. */
+/**
+ * Was nur der eigenen Eingabe dient. Alles andere sehen Bühne und Spieler gleich. Gehört
+ * zum Spiel, dass ein Team mehr weiss, nennt sein Serverteil diese Felder in `personal`.
+ */
 const INPUT = ['mine', 'middle', 'markers'];
 
 describe.each(folders)('Das Bild von %s', (folder) => {
 	it('ist für Bühne, Spieler und Bank dasselbe, bis auf die Eingaben', async () => {
 		const table = await start(folder);
+		const { personal = [] } = (await import(`${root}/${folder}/server/index.ts`)) as {
+			personal?: string[];
+		};
 		const same = () => {
 			const shared = (view: object) =>
-				Object.fromEntries(Object.entries(view).filter(([key]) => !INPUT.includes(key)));
+				Object.fromEntries(
+					Object.entries(view).filter(([key]) => ![...INPUT, ...personal].includes(key)),
+				);
 			for (const id of table.ids) expect(shared(table.player(id))).toEqual(shared(table.stage()));
 			expect(table.full('gamemaster').desk!.picture).toEqual(table.stage());
 		};
@@ -77,7 +88,36 @@ describe.each(folders)('Das Bild von %s', (folder) => {
 		same();
 		table.advance(200_000);
 		// Ab hier gibt es keine Eingaben mehr.
-		for (const id of table.ids) expect(table.player(id)).toEqual(table.stage());
+		if (personal.length) same();
+		else for (const id of table.ids) expect(table.player(id)).toEqual(table.stage());
+	});
+});
+
+describe.each(folders)('Die Testrunde von %s', (folder) => {
+	it('hat eigene Beispiele, die im Spiel nicht vorkommen', async () => {
+		const { default: game } = (await import(`${root}/${folder}/server/index.ts`)) as {
+			default: ServerGame;
+		};
+		expect(game.practice).toBeDefined();
+		const { settings } = readSettings(game.settings, {});
+		for (const [key, examples] of Object.entries(game.practice!)) {
+			if (!Array.isArray(examples)) continue;
+			const known = ((settings[key] as unknown[]) ?? []).map((item) => JSON.stringify(item));
+			for (const example of examples) expect(known).not.toContain(JSON.stringify(example));
+			const field = game.settings.filter((entry) => entry.key === key);
+			if (field.length) expect(readSettings(field, { [key]: examples }).problems).toEqual([]);
+		}
+		expect(game.check?.({ ...settings, ...game.practice }) ?? []).toEqual([]);
+	});
+
+	it('beginnt und endet ohne Fehler', async () => {
+		const table = await start(folder, {}, true);
+		table.advance(4_000);
+		expect(table.fault()).toBeNull();
+		expect(table.full('stage').game).toMatchObject({ practice: true });
+		table.show.desk({ do: 'startGame', force: true });
+		expect(table.full('stage').game).toMatchObject({ practice: false });
+		expect(table.points()).toEqual([0, 0]);
 	});
 });
 

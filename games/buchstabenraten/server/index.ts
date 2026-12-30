@@ -76,6 +76,7 @@ export default {
 			],
 		},
 	],
+	practice: { words: [{ hint: 'Ich bin ein Obst', word: 'Banane' }] },
 	messages: {
 		NEXT: { from: 'gamemaster', schema: z.undefined() },
 		JUDGE: { from: 'gamemaster', schema: z.boolean() },

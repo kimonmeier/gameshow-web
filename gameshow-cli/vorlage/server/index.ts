@@ -36,6 +36,8 @@ export default {
 			],
 		},
 	],
+	// Beispiele für die Testrunde vor dem Spiel. Sie kommen im Spiel nicht vor.
+	practice: { questions: [{ question: 'Welche Farbe hat eine Zitrone?', answer: 'Gelb' }] },
 	// Wer welche Nachricht schicken darf, prüft die App.
 	messages: {
 		NEXT: { from: 'gamemaster', schema: z.undefined() },

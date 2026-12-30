@@ -1,0 +1,82 @@
+[
+	{
+		"term": "Neuseeland",
+		"category": "ein Land",
+		"hint1": "Währung | Dollar | Wie viele Saiten hat eine Geige? | 4",
+		"hint2": "Einwohner | rund 5 Millionen | Welches Metall ist bei Zimmertemperatur flüssig? | Quecksilber",
+		"hint3": "Grösste Stadt | Auckland | Wie heisst der Fluss in Basel? | Rhein",
+		"hint4": "Sport | die All Blacks | Wie viele Seiten hat ein Würfel? | 6",
+		"hint5": "Hauptstadt | Wellington | Welcher Planet hat die auffälligsten Ringe? | Saturn",
+		"hint6": "Nationaltier | der Kiwi | Wer schrieb «Romeo und Julia»? | Shakespeare"
+	},
+	{
+		"term": "Roger Federer",
+		"category": "eine Person",
+		"hint1": "Geburtsjahr | 1981 | Wie viele Zentimeter hat ein Meter? | 100",
+		"hint2": "Geburtsort | Basel | Welches Gas atmen wir zum Leben ein? | Sauerstoff",
+		"hint3": "Kinder | zweimal Zwillinge | In welcher Stadt steht das Kolosseum? | Rom",
+		"hint4": "Turniersiege | 103 | Wie heisst der höchste Berg der Welt? | Mount Everest",
+		"hint5": "Rekord | acht Siege in Wimbledon | Wie viele Kontinente beginnen auf Deutsch mit E? | Einer, Europa",
+		"hint6": "Sportart | Tennis | Welche Farbe entsteht aus Blau und Gelb? | Grün"
+	},
+	{
+		"term": "Elefant",
+		"category": "ein Tier",
+		"hint1": "Verwandt mit | Seekühen | Wie viele Minuten hat ein Tag? | 1440",
+		"hint2": "Trächtig | rund 22 Monate | Wie heisst die Hauptstadt von Portugal? | Lissabon",
+		"hint3": "Arten | drei | Welches Instrument hat 88 Tasten? | Klavier",
+		"hint4": "Herde | wird von einer Kuh geführt | Wie viele Spieler hat ein Fussballteam auf dem Feld? | 11",
+		"hint5": "Gewicht | bis 6 Tonnen | Wie heisst das Tierkind vom Pferd? | Fohlen",
+		"hint6": "Nase | auch zum Trinken und Duschen | Was ist die Quadratwurzel aus 81? | 9"
+	},
+	{
+		"term": "Titanic",
+		"category": "ein Schiff",
+		"hint1": "Bauort | Belfast | Welches Tier ist das Wahrzeichen von Bern? | Der Bär",
+		"hint2": "Schornsteine | vier | Wie viele Ecken hat ein Achteck? | 8",
+		"hint3": "Reederei | White Star Line | In welchem Land liegt Kairo? | Ägypten",
+		"hint4": "Ziel | New York | Wie heisst der längste Knochen im Körper? | Oberschenkelknochen",
+		"hint5": "Heute | in rund 3800 Metern Tiefe | Wer malte die Mona Lisa? | Leonardo da Vinci",
+		"hint6": "Film | elf Oscars | Wie viele Bundesrätinnen und Bundesräte hat die Schweiz? | 7"
+	},
+	{
+		"term": "Paris",
+		"category": "eine Stadt",
+		"hint1": "Olympische Spiele | 1900, 1924 und 2024 | Wie viele Karten hat ein Jasskartenspiel? | 36",
+		"hint2": "Einwohner | rund 2 Millionen | Welches Tier gibt uns Wolle? | Das Schaf",
+		"hint3": "Fluss | Seine | Wie viele Tage hat ein Schaltjahr? | 366",
+		"hint4": "Museum | Louvre | Welcher Planet ist der Sonne am nächsten? | Merkur",
+		"hint5": "Spitzname | Stadt der Liebe | Woraus macht man Tofu? | Soja",
+		"hint6": "Wahrzeichen | 330 Meter hoch, aus Eisen | Wie heisst der Hund von Tim? | Struppi"
+	},
+	{
+		"term": "Schach",
+		"category": "ein Spiel",
+		"hint1": "Herkunft | vermutlich Indien | Welche Einheit misst den elektrischen Strom? | Ampere",
+		"hint2": "Weltverband | FIDE | Wie viele Herzen hat ein Oktopus? | Drei",
+		"hint3": "Felder | 64 | Welche Sprache spricht man in Brasilien? | Portugiesisch",
+		"hint4": "Figuren | 32 | Wie heisst der grösste Ozean? | Pazifik",
+		"hint5": "Schwächste Figur | der Bauer | Wie viele Zentiliter hat ein Liter? | 100",
+		"hint6": "Schluss | Matt | Welche Farbe hat ein Smaragd? | Grün"
+	},
+	{
+		"term": "Toblerone",
+		"category": "eine Süssigkeit",
+		"hint1": "Erfunden | 1908 | Wie viele Kantone hat die Schweiz? | 26",
+		"hint2": "Stadt | Bern | Wie heisst der kleinste Planet unseres Sonnensystems? | Merkur",
+		"hint3": "Darin | Honig und Mandeln | Welches Tier schläft im Hängen? | Die Fledermaus",
+		"hint4": "Auf der Packung | lange das Matterhorn | Wie viele Zähne hat ein erwachsener Mensch mit Weisheitszähnen? | 32",
+		"hint5": "Form | dreieckig | Welcher Vogel ist das Symbol des Friedens? | Die Taube",
+		"hint6": "Flughafen | im Duty-free-Shop überall | Wie nennt man gefrorenes Wasser? | Eis"
+	},
+	{
+		"term": "Harry Potter",
+		"category": "eine Figur",
+		"hint1": "Geburtstag | 31. Juli | Wie viele Ringe hat das Olympia-Logo? | 5",
+		"hint2": "Haustier | eine Schnee-Eule | Welches Land hat die Form eines Stiefels? | Italien",
+		"hint3": "Brille | rund | Wie viele Sekunden hat eine Stunde? | 3600",
+		"hint4": "Haus | Gryffindor | Wie heisst der grösste See ganz in der Schweiz? | Neuenburgersee",
+		"hint5": "Sport | auf dem Besen | Was misst ein Thermometer? | Temperatur",
+		"hint6": "Narbe | wie ein Blitz | Wie viele Beine hat eine Ameise? | 6"
+	}
+]
