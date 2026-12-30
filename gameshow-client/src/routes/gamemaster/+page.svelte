@@ -104,12 +104,14 @@
 	}
 	nav {
 		display: grid;
+		/* Lange Spielnamen brechen um, statt Spalte und Kamera zu verbreitern. */
+		grid-template-columns: minmax(0, 1fr);
 		gap: 0.15rem;
 		align-content: start;
 	}
 	nav button:not(.small) {
 		padding-inline: 0.6rem;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 		justify-content: start;
 		background: none;
 		font-weight: 500;
