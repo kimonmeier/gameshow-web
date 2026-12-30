@@ -84,6 +84,17 @@ export default {
 			],
 		},
 	],
+	practice: {
+		faces: [
+			{
+				name: 'Frosch',
+				photo: Array.from(
+					{ length: 16 },
+					(_, at) => `secret/beispiele/test-${String(at + 1).padStart(2, '0')}.webp`,
+				),
+			},
+		],
+	},
 	messages: {
 		NEXT: { from: 'gamemaster', schema: z.undefined() },
 		JUDGE: { from: 'gamemaster', schema: z.boolean() },

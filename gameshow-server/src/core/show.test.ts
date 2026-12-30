@@ -420,6 +420,87 @@ describe('Fairplay', () => {
 	});
 });
 
+describe('Testrunde', () => {
+	const practiced: ServerGame = {
+		...quiz,
+		settings: [
+			{ key: 'words', label: 'Wörter', type: 'list', fields: [], default: [{}, {}] },
+			{ key: 'toWin', label: 'Punkte zum Sieg', type: 'number', default: 5 },
+		],
+		practice: { words: [{ example: 1 }], toWin: 1 },
+		create(ctx, settings) {
+			const drawn: unknown[] = [];
+			const base = quiz.create(ctx, settings);
+			return {
+				...base,
+				onMessage(type, payload, player) {
+					if (type === 'NEXT') drawn.push(ctx.draw('words') ?? null);
+					base.onMessage(type, payload, player);
+				},
+				view: () => ({ drawn, left: ctx.remaining('words') }),
+			};
+		},
+	};
+	const begin = () => playtest(practiced, { practice: true });
+	const score = (table: ReturnType<typeof begin>) => {
+		table.gm('NEXT');
+		table.buzz(table.a);
+		table.gm('JUDGE', true);
+	};
+
+	it('nimmt nur die Beispiele und braucht keinen Eintrag des Spiels auf', () => {
+		const table = begin();
+		score(table);
+		expect(table.stage()).toEqual({ drawn: [{ example: 1 }], left: 0 });
+		expect(table.full('stage')).toMatchObject({
+			gameNumber: 1,
+			game: { practice: true, goal: 1 },
+		});
+		table.show.desk({ do: 'startGame', force: true });
+		expect(table.full('stage')).toMatchObject({
+			gameNumber: 1,
+			game: { practice: false, goal: 5, view: { drawn: [], left: 2 } },
+		});
+	});
+
+	it('hinterlässt weder Punkte noch etwas zum Zurücknehmen', () => {
+		const table = begin();
+		score(table);
+		expect(table.points()).toEqual([1, 0]);
+		table.show.desk({ do: 'endPractice' });
+		const view = table.full('gamemaster');
+		expect(view.phase).toBe('rules');
+		expect(view.desk).toMatchObject({ canUndo: null, signals: [], canPractice: true });
+		expect(view.desk!.rulesText).toMatch(/Regel/);
+		expect(table.points()).toEqual([0, 0]);
+		expect(() => table.show.desk({ do: 'endPractice' })).toThrow(/keine Testrunde/);
+	});
+
+	it('lässt sich wiederholen und kennt keinen Sieger', () => {
+		const table = begin();
+		score(table);
+		table.gm('END');
+		expect(table.over()).toEqual({ winner: table.violett });
+		expect(() => table.show.desk({ do: 'showResult' })).toThrow();
+		table.show.desk({ do: 'startGame', force: true, practice: true });
+		expect(table.stage()).toEqual({ drawn: [], left: 1 });
+		table.show.desk({ do: 'abortGame' });
+		expect(table.full('stage').gameNumber).toBe(0);
+	});
+
+	it('steht nach einem Neustart des Servers wieder bei den Regeln', () => {
+		const table = begin();
+		score(table);
+		table.restart();
+		expect(table.full('stage')).toMatchObject({ phase: 'rules', game: { practice: false } });
+		expect(table.points()).toEqual([0, 0]);
+	});
+
+	it('gibt es nur, wenn das Spiel Beispiele hat', () => {
+		expect(() => playtest(quiz, { practice: true })).toThrow(/keine Testrunde/);
+	});
+});
+
 describe('Discord-Stream', () => {
 	const mayStream = (table: ReturnType<typeof start>) =>
 		table.full('stage').people.map((person) => person.mayStream);
