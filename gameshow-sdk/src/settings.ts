@@ -2,12 +2,17 @@
 export type Field = { key: string; label: string; help?: string } & (
 	| { type: 'number'; default?: number; min?: number; max?: number; step?: number; unit?: string }
 	| { type: 'boolean'; default?: boolean }
-	| { type: 'text'; default?: string; placeholder?: string; optional?: boolean }
+	/** Mit `long` mehrere Zeilen hoch, für Geschichten und Liedtexte. */
+	| { type: 'text'; default?: string; placeholder?: string; optional?: boolean; long?: boolean }
 	| { type: 'select'; default?: string; options: { value: string; label: string }[] }
 	/** Mit `bounds` nur Orte in diesem Ausschnitt. */
 	| { type: 'location'; bounds?: Bounds }
-	/** Hochgeladenes Bild. Mit `tiles` zerschneidet die App es in tiles × tiles einzelne Dateien. */
-	| { type: 'image'; tiles?: number }
+	/**
+	 * Hochgeladenes Bild. Mit `tiles` zerschneidet die App es in tiles × tiles einzelne Dateien.
+	 * Mit `levels` entsteht pro Stufe eine Datei, die so viele Pixel breit ist, von grob nach
+	 * scharf. `ratio` ist Breite durch Höhe, sonst ist das Bild quadratisch.
+	 */
+	| { type: 'image'; tiles?: number; levels?: number[]; ratio?: number }
 	| { type: 'list'; fields: Field[]; default?: Record<string, unknown>[]; min?: number }
 );
 
@@ -36,7 +41,7 @@ function empty(field: Field): unknown {
 		case 'location':
 			return null;
 		case 'image':
-			return field.tiles ? [] : '';
+			return field.tiles || field.levels ? [] : '';
 	}
 }
 
@@ -102,8 +107,8 @@ function read(
 				}
 				break;
 			case 'image': {
-				const files = field.tiles ? value : [value];
-				const count = field.tiles ? field.tiles ** 2 : 1;
+				const files = field.tiles || field.levels ? value : [value];
+				const count = field.levels?.length ?? (field.tiles ? field.tiles ** 2 : 1);
 				if (
 					!Array.isArray(files) ||
 					files.length !== count ||
