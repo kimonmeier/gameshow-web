@@ -2,7 +2,8 @@
 export type Field = { key: string; label: string; help?: string } & (
 	| { type: 'number'; default?: number; min?: number; max?: number; step?: number; unit?: string }
 	| { type: 'boolean'; default?: boolean }
-	| { type: 'text'; default?: string; placeholder?: string; optional?: boolean }
+	/** Mit `long` mehrere Zeilen hoch, für Geschichten und Liedtexte. */
+	| { type: 'text'; default?: string; placeholder?: string; optional?: boolean; long?: boolean }
 	| { type: 'select'; default?: string; options: { value: string; label: string }[] }
 	/** Mit `bounds` nur Orte in diesem Ausschnitt. */
 	| { type: 'location'; bounds?: Bounds }
