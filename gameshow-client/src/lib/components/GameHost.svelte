@@ -2,6 +2,7 @@
 	import type { ShowView } from 'gameshow-lib/protocol';
 	import type { ClientContext, GameState } from 'gameshow-sdk/client';
 	import { untrack } from 'svelte';
+	import { volume } from '../audio.svelte';
 	import { games } from '../games.svelte';
 	import { session } from '../session.svelte';
 
@@ -54,6 +55,9 @@
 				path.startsWith('/spiele/')
 					? `${current.base}/${path.split('/').slice(3).join('/')}`
 					: `${session.server}${path}`,
+			get volume() {
+				return volume.effects;
+			},
 			reportPaste: () => {
 				if (view.role === 'player') session.report({ kind: 'pasted' });
 			},
@@ -84,7 +88,7 @@
 </script>
 
 {#if loaded && hasView}
-	{#key `${hash}-${view.gameNumber}`}
+	{#key `${hash}-${view.gameNumber}-${view.game?.practice}`}
 		<div class={['game', part]} {@attach embed(loaded, part)}></div>
 	{/key}
 	{#if failure}<p class="error">{failure}</p>{/if}

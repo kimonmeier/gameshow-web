@@ -21,7 +21,8 @@
 	let title = $state(false);
 	// Nur beim Wechsel zu den Regeln, nicht wenn sich jemand erst danach verbindet.
 	$effect.pre(() => {
-		const announce = phase === 'rules' && before !== undefined;
+		// Nach der Testrunde ist das Spiel schon bekannt.
+		const announce = phase === 'rules' && before !== undefined && before !== 'game';
 		before = phase;
 		title = announce;
 		if (!announce) return;
@@ -46,6 +47,7 @@
 	<!-- Immer dasselbe Element: Nur so lädt die Kamera beim Wechsel der Szene nicht neu. -->
 	<div class="gm"><GamemasterCamera {view} /></div>
 	<main><ShowScreen {view} {title} /></main>
+	{#if view.game?.practice}<div class="practice"><b>Testrunde</b> zählt nicht</div>{/if}
 	{#if clock}<div class="clock"><Countdown {view} sound /></div>{/if}
 	<footer>
 		<div class="one"><TeamBox {view} team={view.teams[0]} /></div>
@@ -91,6 +93,24 @@
 		position: absolute;
 		top: 1.2rem;
 		right: 1.4rem;
+	}
+	.practice {
+		position: absolute;
+		z-index: 1;
+		top: 1.2rem;
+		left: 1.4rem;
+		padding: 0.35rem 1rem;
+		border-radius: 2rem;
+		background: var(--gold);
+		color: #1a1405;
+		font-size: clamp(0.9rem, 2.2vh, 1.4rem);
+		animation: practice 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+	}
+	@keyframes practice {
+		from {
+			opacity: 0;
+			transform: translateX(-2rem) scale(0.8);
+		}
 	}
 	/* Darunter bleibt Platz für «Spiel 1» und den Namen. */
 	.large {
