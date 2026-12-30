@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Field, Location } from 'gameshow-sdk/settings';
 	import { say } from './act.svelte';
-	import { previewUrl, uploadImage } from './image';
+	import { previewUrl, uploadImage, type ImageOptions } from './image';
 	import LocationPicker from './LocationPicker.svelte';
 
 	let { field, value, onchange }: { field: Field; value: any; onchange: (value: unknown) => void } =
@@ -9,11 +9,11 @@
 	let busy = $state(false);
 	let mapOpen = $state(false);
 
-	async function choose(file: File | undefined, tiles?: number) {
+	async function choose(file: File | undefined, options: ImageOptions) {
 		if (!file) return;
 		busy = true;
 		try {
-			onchange(await uploadImage(file, tiles));
+			onchange(await uploadImage(file, options));
 		} catch (error) {
 			say((error as Error).message, true);
 		}
@@ -42,11 +42,13 @@
 			/>{/if}
 	</div>
 {:else if field.type === 'image'}
-	{const paths = $derived(((field.tiles ? value : [value]) as string[]).filter(Boolean))}
+	{const files = $derived(((field.tiles || field.levels ? value : [value]) as string[]).filter(Boolean))}
+	<!-- Von den Stufen genügt die schärfste. -->
+	{const paths = $derived(field.levels ? files.slice(-1) : files)}
 	<div class="block">
 		<div class="row">
 			{#if paths.length && previewUrl(paths[0])}
-				<div class="thumb" style="--t: {field.tiles ?? 1}">
+				<div class="thumb" style="--t: {field.tiles ?? 1}; --r: {field.ratio ?? 1}">
 					{#each paths as path (path)}<img src={previewUrl(path)} alt="" />{/each}
 				</div>
 			{:else}
@@ -58,7 +60,7 @@
 					type="file"
 					accept="image/png,image/jpeg,image/webp"
 					disabled={busy}
-					onchange={(e) => choose(e.currentTarget.files?.[0], field.tiles)}
+					onchange={(e) => choose(e.currentTarget.files?.[0], field)}
 				/>
 			</label>
 		</div>
@@ -81,6 +83,13 @@
 					<option value={option.value}>{option.label}</option>
 				{/each}
 			</select>
+		{:else if field.long}
+			<textarea
+				{value}
+				rows="6"
+				placeholder={field.placeholder}
+				onchange={(e) => onchange(e.currentTarget.value)}
+			></textarea>
 		{:else}
 			<input {value} placeholder={field.placeholder} onchange={(e) => onchange(e.currentTarget.value)} />
 		{/if}
@@ -97,11 +106,19 @@
 		align-items: center;
 		gap: 0.6rem;
 	}
+	label:has(textarea) {
+		grid-column: 1 / -1;
+	}
+	textarea {
+		width: 100%;
+		resize: vertical;
+		line-height: 1.5;
+	}
 	.thumb {
 		display: grid;
 		grid-template-columns: repeat(var(--t), 1fr);
 		width: 6rem;
-		aspect-ratio: 1;
+		aspect-ratio: var(--r);
 		overflow: hidden;
 		border-radius: 0.6rem;
 	}

@@ -4,9 +4,11 @@
 	import type { QuizView } from './quiz';
 
 	/** Zeile unter der Aufgabe: wer antwortet und wie es ausging. */
-	let { game, none = 'Niemand hat es gewusst' }: {
+	let { game, none = 'Niemand hat es gewusst', points = 1 }: {
 		game: ReturnType<typeof useGame<QuizView>>;
 		none?: string;
+		/** So viel gibt eine richtige Antwort. */
+		points?: number;
 	} = $props();
 	const view = $derived(game.view);
 </script>
@@ -16,7 +18,7 @@
 		<b class={['result', view.right ? 'good' : 'bad']}>{view.right ? 'Richtig!' : 'Falsch!'}</b>
 		{#if view.winner}
 			<span class="point" style="--c: {game.team(view.winner)?.color}">
-				Punkt für {game.label(view.winner)}
+				{view.right && points > 1 ? `${points} Punkte` : 'Punkt'} für {game.label(view.winner)}
 			</span>
 		{/if}
 	{:else if view.answering}
@@ -35,13 +37,13 @@
 
 <style>
 	.line {
-		--buzzed: clamp(0.8rem, 2.6cqi, 1.7rem);
+		--buzzed: calc(var(--u, 0.65rem) * 2.6);
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		gap: 0.8rem;
-		height: 3.4rem;
-		font-size: clamp(0.8rem, 2.4cqi, 1.6rem);
+		height: calc(var(--u, 0.65rem) * 5.4);
+		font-size: calc(var(--u, 0.65rem) * 2.4);
 		white-space: nowrap;
 	}
 	.result {

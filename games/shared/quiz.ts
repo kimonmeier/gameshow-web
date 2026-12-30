@@ -206,6 +206,11 @@ export function createQuiz(
 		if (winner) ctx.teams.addPoints(winner, right ? reward.right : reward.wrong);
 		settle();
 	}
+	/** Der Buzz galt einer Zwischenfrage: Das Raten geht weiter, der Buzzer bleibt noch zu. */
+	function release() {
+		clear();
+		step = 'open';
+	}
 	function resume() {
 		clear();
 		step = 'open';
@@ -217,6 +222,7 @@ export function createQuiz(
 	return {
 		arm,
 		close,
+		release,
 		get step() {
 			return step;
 		},
