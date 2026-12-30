@@ -1,0 +1,7 @@
+{
+	"id": "merksaetze",
+	"name": "Merksätze",
+	"version": "1.0.0",
+	"description": "Text merken, buzzern, Wort für Wort aufsagen. Schon ein falsches Wort ist zu viel.",
+	"apiVersion": 1
+}
