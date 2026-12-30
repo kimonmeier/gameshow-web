@@ -8,6 +8,7 @@ Spielshow für zwei Teams mit je einer oder zwei Personen, einem Gamemaster und 
 2. Die Spieler geben Serveradresse, Namen und Beitrittscode ein und wählen ihre Kamera. Das Bild geht von selbst auf Sendung.
 3. Die Bühne braucht den Bühnen-Schlüssel. Ihr Fenster nimmt OBS als Fensteraufnahme auf.
 4. Bei 1 gegen 1 spielt jeder für sich, und die Plätze verteilen sich von selbst. Für Teams unter «Teams» die Personen verteilen. Dann «Show starten», die Spieler vorstellen und ihre Kameras rechts einblenden, einzeln oder alle zusammen. Danach ein Spiel wählen. Der Text zum Vorlesen steht beim Gamemaster.
+5. Nach den Regeln zeigt «Testrunde spielen» den Ablauf an einem eigenen Beispiel. Punkte daraus zählen nicht, und im Spiel kommt es nicht mehr vor. Mit «Spiel starten» geht es richtig los.
 
 Gebuzzert wird mit der Leertaste. F11 schaltet das Vollbild um.
 
@@ -50,6 +51,8 @@ yarn gsgame pack mein-spiel      ergibt games/dist/mein-spiel.gsgame
 Die Datei zieht der Gamemaster in die «Bibliothek». Der Server prüft die Unterschrift und verteilt sie an alle Apps. Ein Spiel hat auf dem Server volle Rechte, unterschreibt also nur eigenen oder geprüften Code.
 
 In `regeln.md` gelten Sätze in `{…}` nur im Team. `{das andere Team // die andere Person}` wählt je nach Aufstellung den passenden Text, `[toWin|Punkt|Punkte]` setzt eine Einstellung ein.
+
+`practice` im Serverteil enthält die Beispiele für die Testrunde. Es ersetzt für diese Runde Einstellungen, vor allem die Listen.
 
 Was `view()` im Serverteil zurückgibt, ist alles, was Spieler und Bühne erfahren. Lösungen gehören nie in `client/` oder `assets/`. Bis auf die eigenen Eingaben sehen Spieler und Bühne immer dasselbe, `games/werte.test.ts` prüft das.
 

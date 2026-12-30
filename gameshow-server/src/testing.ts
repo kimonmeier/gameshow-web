@@ -75,9 +75,11 @@ export function playtest(
 		size?: 1 | 2;
 		settings?: Record<string, unknown>;
 		files?: Record<string, string>;
+		/** Spielt die Testrunde statt des Spiels. */
+		practice?: boolean;
 	} = {},
 ) {
-	const { size = 1, settings = {}, files = {} } = options;
+	const { size = 1, settings = {}, files = {}, practice = false } = options;
 	const clock = new FakeClock();
 	const sounds: string[] = [];
 	const library = fakeLibrary(game, settings, files);
@@ -98,7 +100,7 @@ export function playtest(
 	show.desk({ do: 'configure', fairplay: 'normal' });
 	show.desk({ do: 'startShow' });
 	show.desk({ do: 'prepare', game: 'spiel' });
-	show.desk({ do: 'startGame', force: true });
+	show.desk({ do: 'startGame', force: true, practice });
 
 	const view = (role: Role, id: PlayerId | null = null) => show.view(role, id);
 

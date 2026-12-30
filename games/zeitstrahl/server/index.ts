@@ -63,6 +63,14 @@ export default {
 			],
 		},
 	],
+	practice: {
+		events: [
+			{ title: 'Gründung des Roten Kreuzes', year: 1863 },
+			{ title: 'Erste Ausgabe der Tour de France', year: 1903 },
+			{ title: 'Erste SMS der Welt', year: 1992 },
+			{ title: 'Erfindung der Dampflokomotive', year: 1804 },
+		],
+	},
 	messages: {
 		NEXT: { from: 'gamemaster', schema: z.undefined() },
 		HOVER: { from: 'control', schema: z.number().int().min(0).max(60).nullable() },

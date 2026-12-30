@@ -16,6 +16,8 @@ interface Settings {
 	toWin: number;
 	wrongGivesPoint: boolean;
 	continent: string;
+	/** Nur in der Testrunde: Es kommen genau diese Länder. */
+	only?: string[];
 }
 export type Step = 'waiting' | 'open' | 'closed' | 'buzzed' | 'rush' | 'solved';
 export interface View {
@@ -76,6 +78,7 @@ export default {
 			],
 		},
 	],
+	practice: { only: ['ch'] },
 	messages: {
 		NEXT: { from: 'gamemaster', schema: z.undefined() },
 		JUDGE: { from: 'gamemaster', schema: z.boolean() },
@@ -98,7 +101,9 @@ export default {
 		const fresh = () =>
 			countries.filter(
 				({ code, continent }) =>
-					!asked.has(code) && (settings.continent === 'all' || continent === settings.continent),
+					!asked.has(code) &&
+					(settings.only?.includes(code) ??
+						(settings.continent === 'all' || continent === settings.continent)),
 			);
 
 		function use(next: Country | undefined) {

@@ -84,7 +84,7 @@
 </script>
 
 {#if loaded && hasView}
-	{#key `${hash}-${view.gameNumber}`}
+	{#key `${hash}-${view.gameNumber}-${view.game?.practice}`}
 		<div class={['game', part]} {@attach embed(loaded, part)}></div>
 	{/key}
 	{#if failure}<p class="error">{failure}</p>{/if}
