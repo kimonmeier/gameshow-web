@@ -75,6 +75,7 @@ export default {
 			default: true,
 		},
 	],
+	practice: { toWin: 2 },
 	messages: {
 		/** Teilt aus oder lässt nach einem falschen Set weitersuchen. */
 		NEXT: { from: 'gamemaster', schema: z.undefined() },
@@ -264,7 +265,9 @@ export default {
 								(card) =>
 									Object.fromEntries(TRAITS.map(({ key }) => [key, Number(card[key])])) as Card,
 							);
-							if (cards.some((card, at) => cards.findIndex((other) => sameCard(card, other)) < at)) {
+							if (
+								cards.some((card, at) => cards.findIndex((other) => sameCard(card, other)) < at)
+							) {
 								throw new Error('Jede Karte gibt es nur einmal.');
 							}
 							if (!findSets(cards).length) throw new Error('In diesen Karten steckt kein Set.');
