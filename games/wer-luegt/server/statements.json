@@ -1,0 +1,134 @@
+[
+	{
+		"statement": "Ich bin eine Stadt am Meer",
+		"truths": "Neapel; Barcelona; Marseille; Kopenhagen; Genua",
+		"lie": "Madrid",
+		"why": "Madrid liegt mitten in Spanien, gut 300 Kilometer vom Meer entfernt."
+	},
+	{
+		"statement": "Ich bin ein Nachbarland der Schweiz",
+		"truths": "Italien; Österreich; Liechtenstein; Frankreich; Deutschland",
+		"lie": "Slowenien",
+		"why": "Slowenien grenzt an Italien und Österreich, aber nicht an die Schweiz."
+	},
+	{
+		"statement": "Ich lebe in freier Wildbahn nicht in Afrika",
+		"truths": "Tiger; Känguru; Koala; Faultier; Eisbär",
+		"lie": "Nashorn",
+		"why": "Nashörner gibt es in Asien und in Afrika."
+	},
+	{
+		"statement": "Ich bin für Botaniker eine Beere",
+		"truths": "Banane; Tomate; Kiwi; Gurke; Heidelbeere",
+		"lie": "Erdbeere",
+		"why": "Die Erdbeere ist eine Sammelnussfrucht. Die Nüsschen sind die gelben Punkte."
+	},
+	{
+		"statement": "Ich war deutscher Bundeskanzler",
+		"truths": "Willy Brandt; Helmut Kohl; Konrad Adenauer; Gerhard Schröder; Ludwig Erhard",
+		"lie": "Richard von Weizsäcker",
+		"why": "Richard von Weizsäcker war Bundespräsident."
+	},
+	{
+		"statement": "Ich bin kein Planet unseres Sonnensystems",
+		"truths": "Pluto; Titan; Sirius; Ceres; Europa",
+		"lie": "Uranus",
+		"why": "Uranus ist der siebte Planet. Pluto zählt seit 2006 als Zwergplanet."
+	},
+	{
+		"statement": "Ich habe Saiten",
+		"truths": "Geige; Harfe; Banjo; Klavier; Laute",
+		"lie": "Klarinette",
+		"why": "Die Klarinette ist ein Blasinstrument. Im Klavier schlagen Hämmer auf Saiten."
+	},
+	{
+		"statement": "Ich bin eine Oper von Mozart",
+		"truths": "Die Zauberflöte; Don Giovanni; Così fan tutte; Die Hochzeit des Figaro; Die Entführung aus dem Serail",
+		"lie": "Der Barbier von Sevilla",
+		"why": "Der Barbier von Sevilla ist von Rossini."
+	},
+	{
+		"statement": "Ich münde in die Nordsee",
+		"truths": "Rhein; Elbe; Weser; Themse; Ems",
+		"lie": "Donau",
+		"why": "Die Donau mündet ins Schwarze Meer."
+	},
+	{
+		"statement": "Ich bin ein chemisches Element",
+		"truths": "Gold; Neon; Quecksilber; Jod; Schwefel",
+		"lie": "Messing",
+		"why": "Messing ist eine Legierung aus Kupfer und Zink."
+	},
+	{
+		"statement": "Ich bin kein Fisch",
+		"truths": "Delfin; Seestern; Qualle; Tintenfisch; Blauwal",
+		"lie": "Seepferdchen",
+		"why": "Seepferdchen sind Fische, auch wenn sie nicht so aussehen."
+	},
+	{
+		"statement": "Ich bin eine Primzahl",
+		"truths": "17; 29; 2; 41; 83",
+		"lie": "51",
+		"why": "51 ist 3 mal 17."
+	},
+	{
+		"statement": "Ich war bei den Beatles",
+		"truths": "Paul McCartney; Ringo Starr; George Harrison; John Lennon; Pete Best",
+		"lie": "Mick Jagger",
+		"why": "Mick Jagger singt bei den Rolling Stones. Pete Best war der Schlagzeuger vor Ringo Starr."
+	},
+	{
+		"statement": "Mich hat Goethe geschrieben",
+		"truths": "Faust; Erlkönig; Die Leiden des jungen Werthers; Götz von Berlichingen; Iphigenie auf Tauris",
+		"lie": "Wilhelm Tell",
+		"why": "Wilhelm Tell ist von Schiller."
+	},
+	{
+		"statement": "Ich bin eine Hauptstadt",
+		"truths": "Canberra; Ottawa; Ankara; Wellington; Bratislava",
+		"lie": "Istanbul",
+		"why": "Die Hauptstadt der Türkei ist Ankara."
+	},
+	{
+		"statement": "Ich habe keine Beine",
+		"truths": "Regenwurm; Blindschleiche; Forelle; Weinbergschnecke; Kreuzotter",
+		"lie": "Raupe",
+		"why": "Raupen haben sechs echte Beine und dazu Bauchfüsse."
+	},
+	{
+		"statement": "Ich liege ganz auf der Südhalbkugel",
+		"truths": "Neuseeland; Argentinien; Madagaskar; Australien; Südafrika",
+		"lie": "Indien",
+		"why": "Indien liegt nördlich des Äquators."
+	},
+	{
+		"statement": "Ich bin ein Märchen der Brüder Grimm",
+		"truths": "Rapunzel; Frau Holle; Rumpelstilzchen; Hänsel und Gretel; Die Bremer Stadtmusikanten",
+		"lie": "Die kleine Meerjungfrau",
+		"why": "Die kleine Meerjungfrau ist von Hans Christian Andersen."
+	},
+	{
+		"statement": "Ich bin ein giftiger Pilz",
+		"truths": "Fliegenpilz; Grüner Knollenblätterpilz; Pantherpilz; Satansröhrling; Gifthäubling",
+		"lie": "Steinpilz",
+		"why": "Der Steinpilz ist ein beliebter Speisepilz."
+	},
+	{
+		"statement": "Ich bin eine olympische Sportart",
+		"truths": "Fechten; Curling; Bogenschiessen; Tischtennis; Rudern",
+		"lie": "Schach",
+		"why": "Schach ist als Sport anerkannt, war aber nie Teil der Olympischen Spiele."
+	},
+	{
+		"statement": "Mich sieht man am besten nachts",
+		"truths": "Milchstrasse; Polarstern; Polarlicht; Grosser Wagen; Glühwürmchen",
+		"lie": "Regenbogen",
+		"why": "Ein Regenbogen braucht Sonne und Regen."
+	},
+	{
+		"statement": "Ich bin ein Tanz",
+		"truths": "Walzer; Tango; Foxtrott; Rumba; Polka",
+		"lie": "Risotto",
+		"why": "Risotto ist ein Reisgericht aus Norditalien."
+	}
+]

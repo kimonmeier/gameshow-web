@@ -107,6 +107,7 @@ export default {
 			],
 		},
 	],
+	practice: { places: [{ question: 'Wo liegt Bern?', location: { lat: 46.948, lng: 7.4474 } }] },
 	messages: {
 		NEXT: { from: 'gamemaster', schema: z.undefined() },
 		REVEAL: { from: 'gamemaster', schema: z.undefined() },
