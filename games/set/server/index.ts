@@ -75,7 +75,6 @@ export default {
 			default: true,
 		},
 	],
-	practice: { toWin: 2 },
 	messages: {
 		/** Teilt aus oder lässt nach einem falschen Set weitersuchen. */
 		NEXT: { from: 'gamemaster', schema: z.undefined() },
