@@ -122,6 +122,8 @@ export interface ShowView {
 		name: string;
 		/** Das Spiel ist entschieden, der Gamemaster zeigt gleich den Sieger. */
 		over: { winner: TeamId | null } | null;
+		/** Testrunde zum Zeigen. Nichts davon zählt. */
+		practice: boolean;
 		/** Punkte zum Sieg, falls das Spiel ein festes Ziel hat. */
 		goal: number | null;
 		view: unknown;
@@ -157,6 +159,8 @@ export interface DeskView {
 	fault: string | null;
 	canUndo: string | null;
 	canRepeat: boolean;
+	/** Das vorbereitete Spiel hat eine Testrunde. */
+	canPractice: boolean;
 }
 
 export interface GameSettings {
@@ -205,7 +209,14 @@ export const DeskAction = z.discriminatedUnion('do', [
 	z.object({ do: z.literal('resetShow') }),
 	z.object({ do: z.literal('screen'), phase: z.enum(['pause', 'scores', 'winner']) }),
 	z.object({ do: z.literal('prepare'), game: z.string() }),
-	z.object({ do: z.literal('startGame'), force: z.boolean().optional() }),
+	/** Mit `practice` läuft nur die Testrunde. Ein Start danach beendet sie. */
+	z.object({
+		do: z.literal('startGame'),
+		force: z.boolean().optional(),
+		practice: z.boolean().optional(),
+	}),
+	/** Zurück zu den Regeln, die Punkte der Testrunde verfallen. */
+	z.object({ do: z.literal('endPractice') }),
 	/** Bricht das Spiel ohne Wertung ab. */
 	z.object({ do: z.literal('abortGame') }),
 	/** Beendet das Spiel mit dem aktuellen Punktestand. */
