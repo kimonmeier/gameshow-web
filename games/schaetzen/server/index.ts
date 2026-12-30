@@ -78,6 +78,11 @@ export default {
 			],
 		},
 	],
+	practice: {
+		questions: [
+			{ question: 'Wie viele Felder hat ein Schachbrett?', answer: 64, unit: 'Felder', decimals: 0 },
+		],
+	},
 	messages: {
 		NEXT: { from: 'gamemaster', schema: z.undefined() },
 		CLOSE: { from: 'gamemaster', schema: z.undefined() },

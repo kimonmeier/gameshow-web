@@ -1,0 +1,7 @@
+{
+	"id": "listenwissen",
+	"name": "Listenwissen",
+	"version": "1.0.0",
+	"description": "Reihum einen Eintrag der Liste nennen. Wem nichts mehr einfällt, der verliert die Runde.",
+	"apiVersion": 1
+}
