@@ -1,0 +1,7 @@
+{
+	"id": "buchstabe",
+	"name": "Buchstabe für Buchstabe",
+	"version": "1.0.0",
+	"description": "Ein Thema, das ganze Alphabet, und jeder Anfangsbuchstabe geht nur einmal.",
+	"apiVersion": 1
+}

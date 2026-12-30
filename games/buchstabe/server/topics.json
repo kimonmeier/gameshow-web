@@ -1,0 +1,46 @@
+[
+	{
+		"topic": "Länder",
+		"blocked": "QXY"
+	},
+	{
+		"topic": "Tiere",
+		"blocked": "X"
+	},
+	{
+		"topic": "Vornamen",
+		"blocked": ""
+	},
+	{
+		"topic": "Berufe",
+		"blocked": "QXY"
+	},
+	{
+		"topic": "Essen und Trinken",
+		"blocked": "XY"
+	},
+	{
+		"topic": "Städte auf der ganzen Welt",
+		"blocked": "XY"
+	},
+	{
+		"topic": "Sportarten",
+		"blocked": "QXY"
+	},
+	{
+		"topic": "Dinge in der Wohnung",
+		"blocked": "QXY"
+	},
+	{
+		"topic": "Tätigkeiten",
+		"blocked": "CQXY"
+	},
+	{
+		"topic": "Dinge, die man in die Ferien mitnimmt",
+		"blocked": "QXY"
+	},
+	{
+		"topic": "Marken",
+		"blocked": ""
+	}
+]
