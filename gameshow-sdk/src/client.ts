@@ -22,6 +22,8 @@ export interface ClientContext<V = any> {
 	send(type: string, payload?: unknown): void;
 	/** Macht aus einer Adresse vom Server eine, die der Browser laden kann. */
 	url(path: string): string;
+	/** Lautstärke der Effekte auf diesem Gerät, 0 bis 1. Für Töne, die das Spiel selbst erzeugt. */
+	readonly volume: number;
 	/** Meldet Einfügen in ein Antwortfeld ans Fairplay. */
 	reportPaste(): void;
 }
