@@ -85,6 +85,12 @@ interface Run {
 	fault: string | null;
 	/** Punktestand beim Beginn der Runde, für „Runde wiederholen“. */
 	checkpoint: number[] | null;
+	/** Nur in der Testrunde: was danach wieder gilt und wie viel pro Liste schon gezogen ist. */
+	practice: {
+		journal: Show['journal'];
+		index: number[];
+		drawn: Record<string, number>;
+	} | null;
 }
 
 export interface ShowHooks {
@@ -146,7 +152,7 @@ export class Show {
 	rounds = 0;
 	signals: Signal[] = [];
 	private signalCount = 0;
-	private journal: { label: string; points: [number, number][] }[] = [];
+	journal: { label: string; points: [number, number][] }[] = [];
 	buzzer = {
 		state: 'closed' as 'closed' | 'open' | 'taken',
 		by: null as PlayerId | null,
@@ -585,6 +591,9 @@ export class Show {
 			connected,
 		});
 		const unused = (list: string) => {
+			if (run.practice) {
+				return ((run.settings[list] as unknown[]) ?? []).slice(run.practice.drawn[list] ?? 0);
+			}
 			const info = this.library.settings(id);
 			return ((info?.settings[list] as unknown[]) ?? []).filter(
 				(_, index) => !info!.used[list]?.[index],
@@ -658,8 +667,11 @@ export class Show {
 			},
 			draw: <T>(list: string) => {
 				const [item] = unused(list);
-				if (item !== undefined) this.library.markUsed(id, list, item);
-				return item as T | undefined;
+				if (item === undefined) return undefined;
+				// Beispiele der Testrunde gelten nicht als gespielt.
+				if (run.practice) run.practice.drawn[list] = (run.practice.drawn[list] ?? 0) + 1;
+				else this.library.markUsed(id, list, item);
+				return item as T;
 			},
 			remaining: (list) => unused(list).length,
 			asset: (path) => `/spiele/${run.game.package.hash}/assets/${path}`,
@@ -684,7 +696,7 @@ export class Show {
 		return this.secrets.get(address);
 	}
 
-	private createRun(game: InstalledGame, saved?: unknown, changed?: object): Run {
+	private createRun(game: InstalledGame, saved?: unknown, changed?: object, practice = false): Run {
 		const { settings, problems } = this.library.settings(game.package.manifest.id)!;
 		if (problems.length > 0) {
 			throw new Refused(`Einstellungen unvollständig: ${problems.slice(0, 3).join('; ')}`);
@@ -702,6 +714,9 @@ export class Show {
 			over: null,
 			fault: null,
 			checkpoint: null,
+			practice: practice
+				? { journal: [...this.journal], index: [...this.turn.index], drawn: {} }
+				: null,
 		};
 
 		this.turn = { team: null, index: this.turn.index };
@@ -883,11 +898,16 @@ export class Show {
 				this.prepare(action.game);
 				break;
 			case 'startGame':
-				this.startGame(action.force ?? false);
+				this.startGame(action.force ?? false, action.practice ?? false);
+				break;
+			case 'endPractice':
+				if (!this.run?.practice) throw new Refused('Es läuft keine Testrunde.');
+				this.endPractice();
+				this.hooks.sound('screen');
 				break;
 			case 'abortGame':
 				if (!this.run && this.phase !== 'rules') throw new Refused('Es läuft kein Spiel.');
-				if (this.run) this.gameNumber -= 1;
+				if (this.run && !this.run.practice) this.gameNumber -= 1;
 				this.dropRun();
 				this.prepared = null;
 				this.phase = this.started ? 'pause' : 'lobby';
@@ -997,9 +1017,10 @@ export class Show {
 		return { text: game.rules, settings };
 	}
 
-	private startGame(force: boolean): void {
+	private startGame(force: boolean, practice: boolean): void {
 		const game = this.prepared ? this.library.get(this.prepared) : undefined;
-		if (!game || this.run) throw new Refused('Wähle zuerst ein Spiel.');
+		if (!game || (this.run && !this.run.practice)) throw new Refused('Wähle zuerst ein Spiel.');
+		if (practice && !game.server.practice) throw new Refused('Dieses Spiel hat keine Testrunde.');
 
 		const sizes = this.teams.map((team) => this.members(team.id).length);
 		if (sizes.some((size) => !game.server.teamSizes.includes(size))) {
@@ -1012,17 +1033,29 @@ export class Show {
 		const blockers = this.blockers();
 		if (blockers.length > 0 && !force) throw new Refused(blockers.join(' '));
 
+		if (this.run) this.endPractice();
 		this.clock.resume();
-		this.createRun(game);
-		this.gameNumber += 1;
+		this.createRun(game, undefined, practice ? game.server.practice : undefined, practice);
+		if (!practice) this.gameNumber += 1;
 		this.signals = [];
 		this.phase = 'game';
 		this.music = true;
 	}
 
+	/** Die Testrunde hinterlässt nichts: keine Punkte, keine Meldungen, kein Zug. */
+	private endPractice(): void {
+		const { journal, index } = this.run!.practice!;
+		this.dropRun();
+		this.journal = journal;
+		this.signals = [];
+		this.turn = { team: null, index };
+		this.teams.forEach((team) => (team.gamePoints = 0));
+		this.phase = 'rules';
+	}
+
 	private showResult(): void {
 		const { run } = this;
-		if (!run?.over) throw new Refused('Das Spiel ist noch nicht entschieden.');
+		if (!run?.over || run.practice) throw new Refused('Das Spiel ist noch nicht entschieden.');
 
 		const { winner } = run.over;
 		const points = this.scoring === 'ascending' ? this.gameNumber : 1;
@@ -1106,7 +1139,7 @@ export class Show {
 			started: this.started,
 			targetPoints: this.targetPoints,
 			scoring: this.scoring,
-			gameNumber: this.gameNumber + (this.phase === 'rules' ? 1 : 0),
+			gameNumber: this.gameNumber + (this.phase === 'rules' || run?.practice ? 1 : 0),
 			teams: this.teams.map((team) => ({
 				...this.toTeam(team),
 				showPoints: team.showPoints,
@@ -1153,6 +1186,7 @@ export class Show {
 						hash: shown.package.hash,
 						name: shown.package.manifest.name,
 						over: run?.over ?? null,
+						practice: !!run?.practice,
 						goal: Number(run?.settings.toWin) || null,
 						view: run ? this.gameView(run, viewer) : null,
 					}
@@ -1208,6 +1242,7 @@ export class Show {
 			fault: this.run?.fault ?? null,
 			canUndo: this.journal.at(-1)?.label ?? null,
 			canRepeat: !!this.run?.checkpoint && !!this.run.instance.repeat,
+			canPractice: !!shown?.server.practice,
 		};
 	}
 
@@ -1253,6 +1288,7 @@ export class Show {
 			stageKey: this.stageKey,
 			run: this.run && {
 				hash: this.run.game.package.hash,
+				practice: !!this.run.practice,
 				over: this.run.over,
 				// Ohne Listen: Die liegen schon bei den Einstellungen.
 				settings: Object.fromEntries(
@@ -1290,6 +1326,12 @@ export class Show {
 		this.turn = turn;
 
 		if (!run) return;
+		if (run.practice) {
+			// Die Testrunde beginnt einfach neu.
+			this.phase = 'rules';
+			this.teams.forEach((team) => (team.gamePoints = 0));
+			return;
+		}
 
 		const game = this.library.byHash(run.hash);
 		try {

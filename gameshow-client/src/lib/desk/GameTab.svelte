@@ -38,7 +38,8 @@
 	}
 	function title(item: Record<string, unknown>, at: number) {
 		const texts = Object.values(item).filter((v) => typeof v === 'string' && v && !/^(upload:|secret\/)/.test(v));
-		return texts.join(' · ') || `Eintrag ${at + 1}`;
+		const line = texts.join(' · ');
+		return (line.length > 90 ? `${line.slice(0, 90)} …` : line) || `Eintrag ${at + 1}`;
 	}
 	function resetUsed(key: string) {
 		session.wire.emit('resetUsed', game.id, key, (result) => {

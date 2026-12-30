@@ -1,0 +1,114 @@
+[
+	{
+		"year": 1969,
+		"hint1": "Erstflug der Concorde",
+		"hint2": "Willy Brandt wird Bundeskanzler",
+		"hint3": "In den USA läuft die erste Sesamstrasse",
+		"hint4": "Woodstock-Festival",
+		"hint5": "Erste Landung auf dem Mond"
+	},
+	{
+		"year": 1986,
+		"hint1": "Olof Palme wird in Stockholm erschossen",
+		"hint2": "Chemiebrand in Schweizerhalle",
+		"hint3": "Die Raumfähre Challenger zerbricht",
+		"hint4": "Argentinien wird mit Maradona Weltmeister",
+		"hint5": "Reaktorunglück in Tschernobyl"
+	},
+	{
+		"year": 1912,
+		"hint1": "Arizona wird ein Bundesstaat der USA",
+		"hint2": "Forscher finden die Büste der Nofretete",
+		"hint3": "Die Bahn fährt bis aufs Jungfraujoch",
+		"hint4": "Olympische Spiele in Stockholm",
+		"hint5": "Untergang der Titanic"
+	},
+	{
+		"year": 1989,
+		"hint1": "Der Dalai Lama bekommt den Friedensnobelpreis",
+		"hint2": "Nintendo bringt den Game Boy heraus",
+		"hint3": "Steffi Graf und Boris Becker gewinnen beide Wimbledon",
+		"hint4": "Proteste auf dem Platz des Himmlischen Friedens",
+		"hint5": "Fall der Berliner Mauer"
+	},
+	{
+		"year": 1789,
+		"hint1": "Meuterei auf der Bounty",
+		"hint2": "George Washington wird Präsident",
+		"hint3": "Ballhausschwur in Versailles",
+		"hint4": "Erklärung der Menschen- und Bürgerrechte",
+		"hint5": "Sturm auf die Bastille"
+	},
+	{
+		"year": 2001,
+		"hint1": "Die Flugzeuge der Swissair bleiben am Boden",
+		"hint2": "Apple stellt den ersten iPod vor",
+		"hint3": "Wikipedia geht online",
+		"hint4": "Der erste Teil von «Der Herr der Ringe» kommt ins Kino",
+		"hint5": "Terroranschläge auf das World Trade Center"
+	},
+	{
+		"year": 1953,
+		"hint1": "Zwei Forscher beschreiben den Aufbau der DNA",
+		"hint2": "Stalin stirbt",
+		"hint3": "Volksaufstand in der DDR",
+		"hint4": "Krönung von Elisabeth II.",
+		"hint5": "Erstbesteigung des Mount Everest"
+	},
+	{
+		"year": 2007,
+		"hint1": "Rumänien und Bulgarien treten der EU bei",
+		"hint2": "Nicolas Sarkozy wird Präsident",
+		"hint3": "Eisbär Knut begeistert Berlin",
+		"hint4": "Der letzte Band von Harry Potter erscheint",
+		"hint5": "Das erste iPhone kommt heraus"
+	},
+	{
+		"year": 1945,
+		"hint1": "«Farm der Tiere» von George Orwell erscheint",
+		"hint2": "«Pippi Langstrumpf» erscheint",
+		"hint3": "Gründung der Vereinten Nationen",
+		"hint4": "Atombombe auf Hiroshima",
+		"hint5": "Ende des Zweiten Weltkriegs"
+	},
+	{
+		"year": 1903,
+		"hint1": "Panama wird unabhängig",
+		"hint2": "Henry Ford gründet seine Autofirma",
+		"hint3": "Erste Tour de France",
+		"hint4": "Marie Curie bekommt ihren ersten Nobelpreis",
+		"hint5": "Erster Motorflug der Brüder Wright"
+	},
+	{
+		"year": 1990,
+		"hint1": "Das Weltraumteleskop Hubble startet",
+		"hint2": "Nelson Mandela kommt frei",
+		"hint3": "Tim Berners-Lee baut die erste Website",
+		"hint4": "Deutschland wird in Rom Fussballweltmeister",
+		"hint5": "Deutsche Wiedervereinigung"
+	},
+	{
+		"year": 1954,
+		"hint1": "In Obninsk geht ein Kernkraftwerk ans Netz",
+		"hint2": "Ernest Hemingway bekommt den Nobelpreis",
+		"hint3": "Elvis Presley nimmt seine erste Single auf",
+		"hint4": "Godzilla kommt ins Kino",
+		"hint5": "Wunder von Bern"
+	},
+	{
+		"year": 2004,
+		"hint1": "Zehn Länder treten der EU bei",
+		"hint2": "Facebook geht online",
+		"hint3": "Griechenland wird Fussball-Europameister",
+		"hint4": "Olympische Spiele in Athen",
+		"hint5": "Tsunami im Indischen Ozean"
+	},
+	{
+		"year": 1492,
+		"hint1": "Lorenzo de’ Medici stirbt",
+		"hint2": "Rodrigo Borgia wird Papst Alexander VI.",
+		"hint3": "Martin Behaim baut in Nürnberg einen Globus",
+		"hint4": "Granada fällt an die Katholischen Könige",
+		"hint5": "Kolumbus erreicht Amerika"
+	}
+]
