@@ -1,12 +1,13 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import type { ServerGame } from 'gameshow-sdk';
+import { readSettings } from 'gameshow-sdk/settings';
 import { playtest } from 'gameshow-server/testing';
 import { describe, expect, it } from 'vitest';
 
 const root = import.meta.dirname;
 const folders = readdirSync(root).filter((name) => existsSync(`${root}/${name}/manifest.json`));
 
-async function start(folder: string, settings: Record<string, unknown> = {}) {
+async function start(folder: string, settings: Record<string, unknown> = {}, practice = false) {
 	const { default: game } = (await import(`${root}/${folder}/server/index.ts`)) as {
 		default: ServerGame;
 	};
@@ -14,7 +15,7 @@ async function start(folder: string, settings: Record<string, unknown> = {}) {
 	const files: Record<string, string> = existsSync(list)
 		? { 'laender.json': readFileSync(list, 'utf8') }
 		: {};
-	const table = playtest(game, { size: 2, settings, files });
+	const table = playtest(game, { size: 2, settings, files, practice });
 	table.gm('NEXT');
 	return table;
 }
@@ -78,6 +79,34 @@ describe.each(folders)('Das Bild von %s', (folder) => {
 		table.advance(200_000);
 		// Ab hier gibt es keine Eingaben mehr.
 		for (const id of table.ids) expect(table.player(id)).toEqual(table.stage());
+	});
+});
+
+describe.each(folders)('Die Testrunde von %s', (folder) => {
+	it('hat eigene Beispiele, die im Spiel nicht vorkommen', async () => {
+		const { default: game } = (await import(`${root}/${folder}/server/index.ts`)) as {
+			default: ServerGame;
+		};
+		expect(game.practice).toBeDefined();
+		const { settings } = readSettings(game.settings, {});
+		for (const [key, examples] of Object.entries(game.practice!)) {
+			if (!Array.isArray(examples)) continue;
+			const known = ((settings[key] as unknown[]) ?? []).map((item) => JSON.stringify(item));
+			for (const example of examples) expect(known).not.toContain(JSON.stringify(example));
+			const field = game.settings.filter((entry) => entry.key === key);
+			if (field.length) expect(readSettings(field, { [key]: examples }).problems).toEqual([]);
+		}
+		expect(game.check?.({ ...settings, ...game.practice }) ?? []).toEqual([]);
+	});
+
+	it('beginnt und endet ohne Fehler', async () => {
+		const table = await start(folder, {}, true);
+		table.advance(4_000);
+		expect(table.fault()).toBeNull();
+		expect(table.full('stage').game).toMatchObject({ practice: true });
+		table.show.desk({ do: 'startGame', force: true });
+		expect(table.full('stage').game).toMatchObject({ practice: false });
+		expect(table.points()).toEqual([0, 0]);
 	});
 });
 
